@@ -21,6 +21,22 @@ KeyPairGenerator pq = KeyPairGenerator.getInstance("ML-DSA");     // CODE-005
 MessageDigest md = MessageDigest.getInstance("SHA-1");            // CODE-006
 KeyPairGenerator ignored = KeyPairGenerator.getInstance("EC");    // pq-scan: ignore
 ''',
+    "app/pq.py": '''
+import oqs
+kem = oqs.KeyEncapsulation("ML-KEM-768")                                   # CODE-005
+label = ("Root CA", "ML-DSA-65, self-signed, trusted, not sent")          # figure text: not CODE-005
+# a comment about ML-DSA-44 and mlkem768                                   # not CODE-005
+groups = ["X25519MLKEM768", "X25519"]                                      # CODE-005
+sizes = [("ML-DSA-44", "ML-DSA-44 [2]"), ("SLH-DSA-SHA2-128s", "x")]      # chart keys: not CODE-005
+legend = [("X25519 only", 1), ("X25519MLKEM768", 2)]                    # legend text: not CODE-005
+ctx.set_groups("X25519MLKEM768:X25519")                                   # CODE-005
+''',
+    "web/pq.js": '''
+import { ml_kem768 } from "@noble/post-quantum/ml-kem";                     // CODE-005
+const keys = ml_kem768.keygen();                                           // CODE-005
+const caption = "an ML-KEM-768 share is 1,184 bytes";                      // not CODE-005
+const k = await crypto.subtle.generateKey({ name: "ML-KEM-768" }, true, ["encapsulateKey"]); // CODE-005
+''',
     "app/crypto.py": '''
 from cryptography.hazmat.primitives.asymmetric import rsa, ec
 key = rsa.generate_private_key(public_exponent=65537, key_size=2048)   # CODE-001
@@ -113,6 +129,10 @@ class Repo(unittest.TestCase):
         self.assertEqual(self.lines("CODE-002", j), [6])
         self.assertEqual(self.lines("CODE-005", j), [8])
         self.assertEqual(self.lines("CODE-006", j), [9])
+
+    def test_pq_names_in_text_dont_count(self):
+        self.assertEqual(self.lines("CODE-005", "app/pq.py"), [3, 6, 9])     # label, comment and chart keys don't count
+        self.assertEqual(self.lines("CODE-005", "web/pq.js"), [2, 3, 5])  # the caption doesn't count
 
     def test_other_languages(self):
         self.assertEqual(self.lines("CODE-001", "app/crypto.py"), [3, 4])

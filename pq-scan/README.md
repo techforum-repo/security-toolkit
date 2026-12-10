@@ -18,7 +18,7 @@ secrecy, weak keys, SHA-1, expiry), because they matter sooner.
 It needs Python 3.8+ (standard library only) and OpenSSL 3.5+. If your OpenSSL is older, it
 runs itself inside Docker (`alpine:3.22`, which ships OpenSSL 3.5).
 
-> **Status: 0.7.0, all seven phases work**: websites; mail and other TLS servers, CDN origins,
+> **Status: 0.7.1, all seven phases work**: websites; mail and other TLS servers, CDN origins,
 > HTTP/3, token signing keys, DNSSEC; SSH servers and local SSH keys; certificate and key files,
 > keystores, trust stores, PGP keys, Kubernetes and container images; source code, dependencies
 > and configs; cloud KMS, certificates and TLS policies, HSMs, and signing. It runs from a config
@@ -47,7 +47,7 @@ docker run --rm ghcr.io/techforum-repo/pq-scan www.example.com
 docker run --rm -v "$PWD":/src:ro ghcr.io/techforum-repo/pq-scan code:/src
 
 # pip, adds a pq-scan command
-pip install "git+https://github.com/techforum-repo/security-toolkit@pq-scan-v0.7.0#subdirectory=pq-scan"
+pip install "git+https://github.com/techforum-repo/security-toolkit@pq-scan-v0.7.1#subdirectory=pq-scan"
 pq-scan www.example.com
 ```
 
@@ -309,7 +309,7 @@ Copy [docs/github-workflow.yml](docs/github-workflow.yml) to `.github/workflows/
 add a `pq-scan.conf` at the repository root. The step that matters is:
 
 ```yaml
-- uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.0
+- uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.1
   with:
     fail-on-new: high
 ```

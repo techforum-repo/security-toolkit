@@ -184,8 +184,14 @@ SRC = [
     # CODE-005: post-quantum crypto already in use
     ("CODE-005", {"java"}, r'getInstance\(\s*"(ML-KEM(?:-\d+)?|ML-DSA(?:-\d+)?|SLH-DSA[\w-]*)"', "{1}"),
     ("CODE-005", {"go"}, r'"crypto/(mlkem)"|"(filippo\.io/mlkem768)"|"github\.com/cloudflare/circl/(kem/mlkem|sign/mldsa)[^"]*"|tls\.(X25519MLKEM768)', "{1}{2}{3}{4}"),
-    ("CODE-005", {"python"}, r'\b(oqs\.(?:KeyEncapsulation|Signature)|from\s+pqcrypto|ML-KEM-\d+|ML-DSA-\d+|mlkem\d*|MLKEM\d*)', "{1}"),
-    ("CODE-005", {"js"}, r'(@noble/post-quantum|ml_kem\d+|ml_dsa\d+|X25519MLKEM768|ML-KEM-\d+|ML-DSA-\d+)', "{1}"),
+    # Python and JS: library calls, a WebCrypto algorithm name, or the TLS group as a string. A bare algorithm name
+    # ("ML-DSA-65" as a chart key or in a figure label) doesn't count, and the TLS group
+    # counts only on a line that sets groups or curves.
+    ("CODE-005", {"python"}, r'\b(oqs\.(?:KeyEncapsulation|Signature)|(?:from|import)\s+pqcrypto\w*|mlkem\.\w+|mldsa\.\w+)'
+                             r'''|(?:[Gg]roups?|[Cc]urves?|[Ee][Cc][Dd][Hh]\w*)\b[^\n]{0,80}?['"`][^'"`\n]*?(X25519MLKEM768)''', "{1}{2}"),
+    ("CODE-005", {"js"}, r'(@noble/post-quantum|\bml_kem\d+\.\w+|\bml_dsa\d+\.\w+)'
+                         r'''|name\s*:\s*['"`](ML-KEM-\d+|ML-DSA-\d+|SLH-DSA-[\w-]+)['"`]'''
+                         r'''|(?:[Gg]roups?|[Cc]urves?|[Ee][Cc][Dd][Hh]\w*)\b[^\n]{0,80}?['"`][^'"`\n]*?(X25519MLKEM768)''', "{1}{2}{3}"),
     ("CODE-005", {"cs"}, r'\b(MLKem|MLDsa|SlhDsa)\b', "{1}"),
     ("CODE-005", {"c"}, r'\b(OQS_KEM_new|OQS_SIG_new|X25519MLKEM768|EVP_PKEY_CTX_new_from_name\([^,]*,\s*"ML-(?:KEM|DSA)[^"]*")', "{1}"),
     ("CODE-005", {"rust"}, r'\b(ml_kem|ml_dsa|pqcrypto\w*|oqs::|X25519MLKEM768)', "{1}"),

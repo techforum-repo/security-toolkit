@@ -1,4 +1,4 @@
-# Runs when a tag like pq-scan-v0.7.0 is pushed: container image to GHCR, wheel and sdist on the release.
+# Runs when a tag like pq-scan-v0.7.1 is pushed: container image to GHCR, wheel and sdist on the release.
 name: pq-scan release
 on:
   push:
