@@ -1,5 +1,6 @@
 """UI input checks and the HTTP guards (Host header, token), against a real local server."""
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -73,7 +74,17 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 400)
 
     def test_bad_run_id(self):
-        self.assertEqual(self.req("/api/runs/../../etc")[0], 404)
+        self.assertEqual(self.req("/api/runs/../../etc", headers={"X-PQScan-Token": "tok"})[0], 404)
+
+    def test_reading_runs_needs_token(self):
+        self.assertEqual(self.req("/api/runs")[0], 403)
+        self.assertEqual(self.req("/api/runs", headers={"X-PQScan-Token": "nope"})[0], 403)
+        self.assertEqual(self.req("/api/runs", headers={"X-PQScan-Token": "tok"})[0], 200)
+        self.assertEqual(self.req("/api/runs?token=tok")[0], 200)                       # download links
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_reports_are_private(self):
+        self.assertEqual(os.stat(self.tmp.name).st_mode & 0o777, 0o700)
 
 
 if __name__ == "__main__":

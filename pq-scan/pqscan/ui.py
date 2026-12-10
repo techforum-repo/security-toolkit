@@ -87,7 +87,11 @@ class Runs:
 
     def __init__(self, root: str):
         self.root = root
-        os.makedirs(root, exist_ok=True)
+        os.makedirs(root, mode=0o700, exist_ok=True)
+        try:
+            os.chmod(root, 0o700)       # saved reports name your hosts and findings: keep them to this user
+        except OSError:
+            pass
         self.lock = threading.Lock()
         self.slots = threading.Semaphore(MAX_PARALLEL_RUNS)
         self._recover()
@@ -147,7 +151,7 @@ class Runs:
         """secret_env (the keystore password) goes to the scan's environment only: never to meta.json."""
         now = datetime.now(timezone.utc)
         rid = now.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
-        os.makedirs(self.path(rid))
+        os.makedirs(self.path(rid), mode=0o700)
         m = {"id": rid, "category": category, "targets": targets, "options": options,
              "status": "queued", "started": now.isoformat(timespec="seconds"), "finished": None,
              "progress": 0, "total": len(targets), "exit_code": None, "error": None,
@@ -311,6 +315,12 @@ def make_handler(runs: Runs, token: str, port: int):
         def _host_ok(self) -> bool:
             return self.headers.get("Host", "") in allowed_hosts      # blocks DNS rebinding
 
+        def _read_ok(self) -> bool:
+            """Saved runs need the token too (header, or ?token= on download links): other local
+            users can reach 127.0.0.1."""
+            q = parse_qs(urlsplit(self.path).query).get("token", [""])[0]
+            return secrets.compare_digest(self.headers.get("X-PQScan-Token", "") or q, token)
+
         def _write_ok(self) -> bool:
             origin = self.headers.get("Origin")
             if origin and urlsplit(origin).netloc not in allowed_hosts:
@@ -339,6 +349,8 @@ def make_handler(runs: Runs, token: str, port: int):
                                    "mode": "local" if o and o.ok else ("docker" if shutil.which("docker") else "unavailable")})
             if parts == ["api", "categories"]:
                 return self._json({"categories": CATEGORIES, "rules": rule_dicts()})
+            if parts[:2] == ["api", "runs"] and not self._read_ok():
+                return self._error(HTTPStatus.FORBIDDEN, "bad token")
             if parts == ["api", "runs"]:
                 return self._json({"runs": runs.list()})
             if len(parts) >= 3 and parts[:2] == ["api", "runs"]:

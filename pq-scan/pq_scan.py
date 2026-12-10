@@ -35,7 +35,7 @@ def parse_target(text: str, default_port: int = 443) -> tuple[str, int]:
 
 ALL_LOCAL = ["ssh-local:", "truststores:", "gpg:", "signing:"]      # `all`: everything on this machine
 CONFIG_FLAGS = {"profile", "fail-on", "fail-on-new", "expiry-days", "timeout", "jobs", "servername", "dnssec", "resolver",
-                "cafile", "include-raw", "quiet", "openssl", "no-docker", "format", "output", "baseline"}
+                "cafile", "include-raw", "quiet", "no-docker", "format", "output", "baseline"}
 CONFIG_BOOLS = {"dnssec", "include-raw", "quiet", "no-docker"}
 
 
@@ -58,6 +58,8 @@ def load_config(path: str) -> list[str]:
             m = re.match(r"^([a-z][a-z-]*)\s*=\s*(.*)$", line)
             if m:
                 key, val = m.group(1), m.group(2).strip().strip('"\'')
+                if key == "openssl":        # a config file must not choose a program to run
+                    raise ValueError(f"{path}:{n}: openssl can only be set on the command line (--openssl)")
                 if key not in CONFIG_FLAGS:
                     raise ValueError(f"{path}:{n}: unknown option {key!r}")
                 if key in CONFIG_BOOLS:
@@ -323,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
             changes = None
             if not args.quiet:
                 print(f"pq-scan: no baseline at {args.baseline} yet (first run); nothing to compare", file=sys.stderr)
+        except report.BaselineError as e:
+            sys.exit(f"pq-scan: {args.baseline}: {e}")
         except ValueError:
             sys.exit(f"pq-scan: {args.baseline} is not a pq-scan JSON result")
         if changes and args.fail_on_new and rc != 2:

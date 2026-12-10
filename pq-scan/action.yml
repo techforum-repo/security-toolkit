@@ -73,13 +73,18 @@ runs:
           python3 "$PQ" --from-json "$out/result.json" --format "${f%%:*}" --output "$out/${f#*:}"
         done
         cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
-        mkdir -p .pq-scan-baseline && cp "$out/result.json" .pq-scan-baseline/last.json
+        # only a passing scan becomes the baseline: a failing finding must keep failing until it's fixed
+        if [ "$rc" = 0 ]; then
+          mkdir -p .pq-scan-baseline && cp "$out/result.json" .pq-scan-baseline/last.json
+        else
+          echo "::notice::pq-scan exit $rc: the baseline was not updated"
+        fi
         echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
         echo "result=$out/result.json" >> "$GITHUB_OUTPUT"
         echo "dir=$out" >> "$GITHUB_OUTPUT"
 
     - name: Save result for the next run
-      if: inputs.compare == 'true' && always() && steps.scan.outputs.result != ''
+      if: inputs.compare == 'true' && always() && steps.scan.outputs.result != '' && hashFiles('.pq-scan-baseline/last.json') != ''
       uses: actions/cache/save@v4
       with:
         path: .pq-scan-baseline

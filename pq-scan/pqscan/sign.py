@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from . import classify as C
-from . import inventory, x509
+from . import inventory, jwks, x509
 
 MAX_FILE = 200_000_000          # artifacts can be big; only small parts are read from zips
 MAX_FILES = 200_000
@@ -122,6 +122,9 @@ def certs_in_blob(blob: bytes, limit: int = 20) -> list[bytes]:
     return out
 
 
+MAX_SIG_ENTRY = 1_000_000        # a JAR signature block is a few KB; anything this big is not one
+
+
 def scan_zip(path, shown, res: SigningScan) -> None:
     ext = os.path.splitext(path)[1].lower()
     artifact = "apk" if ext in (".apk", ".aab") else "jar"
@@ -131,6 +134,10 @@ def scan_zip(path, shown, res: SigningScan) -> None:
             for n in z.namelist():
                 if re.match(r"META-INF/[^/]+\.(RSA|DSA|EC)$", n, re.I):
                     found = True
+                    info = z.getinfo(n)
+                    if info.file_size > MAX_SIG_ENTRY or info.compress_size > MAX_SIG_ENTRY:
+                        res.notes.append(f"{shown}: {n} is {info.file_size} bytes, too large for a signature; skipped")
+                        continue
                     from_pkcs7(shown, z.read(n), artifact, "code", res, note=f"v1 signature ({n})")
     except (zipfile.BadZipFile, OSError, KeyError):
         if artifact != "apk":
@@ -355,7 +362,7 @@ def fetch_saml(url: str, timeout: float, res: SigningScan) -> None:
         return
     req = urllib.request.Request(url, headers={"User-Agent": "pq-scan", "Accept": "application/samlmetadata+xml, application/xml"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with jwks.urlopen(req, timeout=timeout) as r:
             text = r.read(5_000_000).decode("utf-8", "replace")
     except OSError as e:
         res.error, res.error_detail = "connect", f"{url}: {e}"

@@ -18,7 +18,7 @@ secrecy, weak keys, SHA-1, expiry), because they matter sooner.
 It needs Python 3.8+ (standard library only) and OpenSSL 3.5+. If your OpenSSL is older, it
 runs itself inside Docker (`alpine:3.22`, which ships OpenSSL 3.5).
 
-> **Status: 0.7.1, all seven phases work**: websites; mail and other TLS servers, CDN origins,
+> **Status: 0.7.2, all seven phases work**: websites; mail and other TLS servers, CDN origins,
 > HTTP/3, token signing keys, DNSSEC; SSH servers and local SSH keys; certificate and key files,
 > keystores, trust stores, PGP keys, Kubernetes and container images; source code, dependencies
 > and configs; cloud KMS, certificates and TLS policies, HSMs, and signing. It runs from a config
@@ -47,7 +47,7 @@ docker run --rm ghcr.io/techforum-repo/pq-scan www.example.com
 docker run --rm -v "$PWD":/src:ro ghcr.io/techforum-repo/pq-scan code:/src
 
 # pip, adds a pq-scan command
-pip install "git+https://github.com/techforum-repo/security-toolkit@pq-scan-v0.7.1#subdirectory=pq-scan"
+pip install "git+https://github.com/techforum-repo/security-toolkit@pq-scan-v0.7.2#subdirectory=pq-scan"
 pq-scan www.example.com
 ```
 
@@ -264,8 +264,9 @@ as Markdown, JSON, text or CBOM, **Scan again** with the same targets and option
 
 The UI runs the same command-line scanner in the background, so results match the CLI and the
 Docker fallback works the same way. It listens on 127.0.0.1 only, checks the Host header and
-needs a per-session token for anything that starts or deletes a scan, so other websites open
-in your browser can't use it. Standard library only.
+needs a per-session token for anything that starts, reads or deletes a scan, so other websites
+open in your browser, and other users on the same machine, can't use it. Saved runs are kept in
+`reports/runs/`, readable only by you. Standard library only.
 
 Command line only: `--fail-on` and `--fail-on-new` (exit codes for CI), `-c` config files,
 `--baseline`, `-f FILE` (in the UI, paste the list), `--format sarif`, `--save-raw` and
@@ -392,7 +393,8 @@ targets:
 
 Options are the command-line flags without `--` (`fail-on`, `timeout`, `jobs`, `resolver`,
 `cafile`, `baseline` ...). Flags given on the command line win over the file, and targets on the
-command line are added to the file's. The target `all` means everything on this machine:
+command line are added to the file's. `openssl` can't be set in a config file, only with
+`--openssl`, so a config from someone else can't choose a program for pq-scan to run. The target `all` means everything on this machine:
 `ssh-local:`, `truststores:`, `gpg:` and `signing:`.
 
 ### Compare with the last run
@@ -403,8 +405,11 @@ python3 pq_scan.py -c pq-scan.conf --format json --include-raw -o today.json --b
 
 The report starts with what is new and what was fixed since `last.json`. With `--fail-on-new`, the
 exit code is 1 only if a finding that wasn't there before is at least that severe, so CI can stay
-green while you work through findings you already know about. If the baseline file doesn't exist
-yet (the first run), there is nothing to compare and the run goes on.
+green while you work through findings you already know about. Findings are counted per target and
+rule, so a second file with the same problem counts as new, and so does every finding on a target
+the baseline didn't have. If the baseline file doesn't exist yet (the first run), there is nothing
+to compare and the run goes on. A file that isn't a pq-scan JSON result is an error, not an empty
+baseline.
 
 ### Output formats
 
@@ -421,7 +426,7 @@ Copy [docs/github-workflow.yml](docs/github-workflow.yml) to `.github/workflows/
 add a `pq-scan.conf` at the repository root. The step that matters is:
 
 ```yaml
-- uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.1
+- uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.2
   with:
     fail-on-new: high
 ```
@@ -433,7 +438,9 @@ the action:
 - writes the Markdown report to the job summary
 - uploads SARIF to the Security tab
 - keeps the JSON, text, Markdown and CBOM reports as a build artifact
-- stores the result in the Actions cache, so the next run reports what changed
+- stores the result in the Actions cache, so the next run reports what changed. Only a passing
+  run becomes the new baseline, so a new finding keeps failing the job until it's fixed or you
+  raise `fail-on-new`
 
 Inputs: `config`, `targets`, `fail-on`, `fail-on-new` (default `high`), `compare`, `sarif` and
 `profile`. TLS targets run through Docker on GitHub's runners, which have OpenSSL 3.0.

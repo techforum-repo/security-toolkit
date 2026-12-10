@@ -261,6 +261,14 @@ def _read(path: str) -> str | None:
         return None
 
 
+_RUNS_COMMANDS = re.compile(r"^\s*(match\b.*\bexec\b|include\b)", re.I | re.M)
+
+
+def _runs_commands(text: str) -> bool:
+    """True if an ssh_config could run a command when parsed (Match exec, or an Include that might)."""
+    return bool(_RUNS_COMMANDS.search(text))
+
+
 def _config_files(paths: list[str]) -> list[str]:
     out = []
     for p in paths:
@@ -337,6 +345,9 @@ def scan_local(t, timeout: float = 15.0) -> SshLocalScan:
             cmd = [exe, "-G"]
             if not default:
                 cfg = os.path.join(d, "config")
+                if os.path.isfile(cfg) and _runs_commands(_read(cfg) or ""):
+                    # `Match exec` runs a command while ssh parses the file, even with -G: never for a scanned folder
+                    raise OSError("config runs commands")
                 cmd += ["-F", cfg if os.path.isfile(cfg) else os.devnull]
             out = subprocess.run(cmd + ["pq-scan.invalid"], capture_output=True, text=True, timeout=timeout,
                                  stdin=subprocess.DEVNULL).stdout

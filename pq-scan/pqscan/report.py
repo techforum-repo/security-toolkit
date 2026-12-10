@@ -51,18 +51,48 @@ def render_doc(doc: dict, fmt: str = "text") -> str:
     return _text(doc)
 
 
+class BaselineError(ValueError):
+    pass
+
+
+def check_baseline(old) -> None:
+    """Raise BaselineError unless `old` looks like a pq-scan JSON result."""
+    if not isinstance(old, dict) or not isinstance(old.get("results"), list) or "scanned_at" not in old:
+        raise BaselineError("not a pq-scan JSON result (needs scanned_at and a results list)")
+    for r in old["results"]:
+        if not isinstance(r, dict) or "target" not in r or not isinstance(r.get("findings", []), list):
+            raise BaselineError("not a pq-scan JSON result (a result has no target or findings)")
+        for f in r.get("findings", []):
+            if not isinstance(f, dict) or "id" not in f or "severity" not in f:
+                raise BaselineError("not a pq-scan JSON result (a finding has no id or severity)")
+
+
 def compare(doc: dict, old: dict) -> dict:
-    """What changed since an earlier result: findings that are new, findings that are gone."""
-    key = lambda r, f: (r["target"], f["id"])
-    before = {key(r, f): f for r in old.get("results", []) for f in r.get("findings", []) if f["severity"] in ACTION}
-    now = {key(r, f): f for r in doc.get("results", []) for f in r.get("findings", []) if f["severity"] in ACTION}
-    old_targets = {r["target"] for r in old.get("results", [])}
-    item = lambda k, f: {"target": k[0], "id": f["id"], "severity": f["severity"], "title": f["title"]}
-    changes = {"since": old.get("scanned_at", "?"),
-               "new": [item(k, f) for k, f in now.items() if k not in before and k[0] in old_targets],
-               "resolved": [item(k, f) for k, f in before.items() if k not in now
-                            and k[0] in {r["target"] for r in doc.get("results", [])}],
-               "new_targets": sorted({r["target"] for r in doc.get("results", [])} - old_targets)}
+    """What changed since an earlier result: findings that are new, findings that are gone.
+
+    Findings are counted per target and rule, so a second occurrence of a rule counts as new.
+    Findings on a target the baseline didn't have are new too (and the target is listed)."""
+    check_baseline(old)
+
+    def group(d):
+        out = {}
+        for r in d.get("results", []):
+            for f in r.get("findings", []):
+                if f["severity"] in ACTION:
+                    out.setdefault((r["target"], f["id"]), []).append(f)
+        return out
+
+    before, now = group(old), group(doc)
+    item = lambda k, f: {"target": k[0], "id": f["id"], "severity": f["severity"], "title": f.get("title", "")}
+    new, resolved = [], []
+    for k, fs in now.items():
+        new += [item(k, f) for f in fs[len(before.get(k, [])):]]
+    current = {r["target"] for r in doc.get("results", [])}
+    for k, fs in before.items():
+        if k[0] in current:
+            resolved += [item(k, f) for f in fs[len(now.get(k, [])):]]
+    changes = {"since": old.get("scanned_at", "?"), "new": new, "resolved": resolved,
+               "new_targets": sorted(current - {r["target"] for r in old.get("results", [])})}
     doc["changes"] = changes
     return changes
 

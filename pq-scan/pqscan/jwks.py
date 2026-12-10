@@ -21,6 +21,28 @@ MAX_BYTES = 1_000_000
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
+def allowed_url(url: str) -> bool:
+    """https anywhere; plain http only to this machine (the test lab)."""
+    u = urlsplit(url)
+    return u.scheme == "https" or (u.scheme == "http" and u.hostname in LOCAL_HOSTS)
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only to a URL we would fetch directly (no https -> http downgrade)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed_url(newurl):
+            raise urllib.error.URLError(f"refused redirect to {newurl} (only https:// is followed)")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def urlopen(req, timeout: float):
+    """urllib.request.urlopen with certificate checks and safe redirects."""
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+                                         _SafeRedirect)
+    return opener.open(req, timeout=timeout)
+
+
 @dataclass
 class Jwk:
     kid: str = ""
@@ -57,11 +79,11 @@ class FetchError(Exception):
 
 def fetch_json(url: str, timeout: float) -> dict:
     u = urlsplit(url)
-    if u.scheme != "https" and not (u.scheme == "http" and u.hostname in LOCAL_HOSTS):
+    if not allowed_url(url):
         raise FetchError("unexpected", f"only https:// URLs are fetched ({url})")
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": f"pq-scan/{__version__}"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
+        with urlopen(req, timeout=timeout) as r:
             body = r.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
         raise FetchError("unexpected", f"HTTP {e.code} from {url}")

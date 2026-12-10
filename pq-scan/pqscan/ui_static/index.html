@@ -510,7 +510,7 @@ async function renderRun(id, sel, tab) {
     el("p", { class: "lead" }, `${when(m.started)} · ${res ? res.results.length : m.total} target(s) · profile ${m.options.profile}` + (m.finished ? ` · finished ${when(m.finished)}` : ""))];
   const actions = el("div", { class: "row", style: "margin-bottom:14px" });
   if (res) for (const [fmt, label] of [["markdown", "Markdown"], ["json", "JSON"], ["text", "Text"], ["cbom", "CBOM"]])
-    actions.append(el("a", { class: "btn", href: `/api/runs/${id}/download?format=${fmt}` }, "Download " + label));
+    actions.append(el("a", { class: "btn", href: `/api/runs/${id}/download?format=${fmt}&token=${encodeURIComponent(TOKEN)}` }, "Download " + label));
   actions.append(el("button", { class: "btn", onclick: () => { state.prefill = { category: m.category, targets: m.targets, options: m.options }; go("cat/" + m.category); } }, "Scan again"));
   if (m.status === "done" || m.status === "failed") actions.append(el("button", { class: "btn danger", onclick: async () => {
     if (!confirm("Delete this run?")) return;

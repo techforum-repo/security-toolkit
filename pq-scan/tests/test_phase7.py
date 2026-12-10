@@ -110,11 +110,26 @@ class Compare(unittest.TestCase):
         new["results"].append({"target": "ssh://h:22", "kind": "ssh", "findings": [{"id": "SSH-002", "severity": "high",
                                                                                       "title": "x", "detail": ""}]})
         c = report.compare(new, DOC)
-        self.assertEqual([(x["target"], x["id"]) for x in c["new"]], [("code:/repo", "CODE-004")])
+        self.assertEqual([(x["target"], x["id"]) for x in c["new"]], [("code:/repo", "CODE-004"), ("ssh://h:22", "SSH-002")])
         self.assertEqual([x["id"] for x in c["resolved"]], ["ID-001"])
-        self.assertEqual(c["new_targets"], ["ssh://h:22"])                    # a new target's findings aren't "new"
+        self.assertEqual(c["new_targets"], ["ssh://h:22"])                    # a new target's findings are new too
         self.assertEqual(c["since"], "2026-12-01 10:00 UTC")
         self.assertIn("New: high CODE-004", "\n".join(report._changes_lines(new, False)))
+
+
+    def test_second_occurrence_is_new(self):
+        new = json.loads(json.dumps(DOC))
+        same = dict(new["results"][1]["findings"][0])
+        new["results"][1]["findings"].append(dict(same, detail="src/Other.java:3"))
+        c = report.compare(new, DOC)
+        self.assertEqual([(x["target"], x["id"]) for x in c["new"]], [("code:/repo", same["id"])])
+        self.assertEqual(report.compare(json.loads(json.dumps(DOC)), DOC)["new"], [])    # same count: nothing new
+
+    def test_baseline_must_be_a_result(self):
+        for bad in ({}, [], {"results": []}, {"scanned_at": "x", "results": [{"findings": []}]},
+                    {"scanned_at": "x", "results": [{"target": "t", "findings": [{"title": "no id"}]}]}):
+            with self.assertRaises(report.BaselineError, msg=bad):
+                report.compare(json.loads(json.dumps(DOC)), bad)
 
 
 class Config(unittest.TestCase):
@@ -193,6 +208,17 @@ class EndToEnd(unittest.TestCase):
         rc, _, err = run(["--from-json", "plain.json", "--format", "cbom"])
         self.assertEqual(rc, 2)
         self.assertIn("--include-raw", err)
+
+    def test_bad_baseline_is_an_error(self):
+        open("empty.json", "w").write("{}")
+        rc, _, err = run(["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--baseline", "empty.json", "--fail-on-new", "high"])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("not a pq-scan JSON result", str(rc) + err)
+
+    def test_config_cannot_choose_openssl(self):
+        open("evil.conf", "w").write("openssl = ./payload\ncode:repo\n")
+        with self.assertRaises(ValueError):
+            pq_scan.load_config("evil.conf")
 
     def test_fail_on_new_needs_baseline(self):
         self.assertEqual(run(["-q", "--fail-on-new", "high", "code:repo"])[0], 2)

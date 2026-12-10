@@ -103,6 +103,16 @@ class LocalKeys(unittest.TestCase):
         self.assertIn("config:2", details)
         self.assertNotIn("PRIVATE", details)
 
+    def test_config_that_runs_commands_is_not_given_to_ssh(self):
+        marker = os.path.join(self.d, "ran")
+        with open(os.path.join(self.d, "config"), "w") as f:
+            f.write(f'Match exec "touch {marker}"\n  KexAlgorithms curve25519-sha256\n')
+        scan = ssh.scan_local(targets.parse("ssh-local:" + self.d))
+        self.assertFalse(os.path.exists(marker), "ssh -G ran Match exec from a scanned config")
+        self.assertIn("kexalgorithms", [s.key for s in scan.settings])                    # still read as text
+        self.assertTrue(ssh._runs_commands("Include ~/.ssh/other\n"))
+        self.assertFalse(ssh._runs_commands("Host *\n  KexAlgorithms x\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
