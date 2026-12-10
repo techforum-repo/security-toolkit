@@ -545,7 +545,7 @@ def git_history(res: CodeScan, root: str) -> None:
         if ln.startswith("@@"):
             current = ln[2:]
         elif ln.strip():
-            rel = os.path.relpath(os.path.join(top, ln.strip()), root)
+            rel = os.path.relpath(os.path.join(top, ln.strip()), os.path.realpath(root))   # git gives the resolved path
             if rel in reported:
                 continue
             reported.add(rel)

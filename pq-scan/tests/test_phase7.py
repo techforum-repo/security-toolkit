@@ -173,7 +173,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(run(["-q", "-c", "pq-scan.conf", "--fail-on", "never"])[0], 0)   # command line wins
         doc = json.load(open("r1.json"))
         self.assertEqual(doc["config"], "pq-scan.conf")
-        self.assertEqual(doc["results"][0]["target"], "code:" + os.path.join(self.tmp, "repo"))
+        self.assertEqual(doc["results"][0]["target"], "code:" + os.path.join(os.path.realpath(self.tmp), "repo"))
         # nothing new: --fail-on-new passes; then a new high finding fails it
         self.assertEqual(run(["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--baseline", "r1.json", "--fail-on-new", "high"])[0], 0)
         subprocess.run(["openssl", "genrsa", "-out", os.path.join(self.repo, "server.key"), "2048"], capture_output=True, check=True)
