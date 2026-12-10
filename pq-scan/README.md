@@ -158,26 +158,83 @@ run in it; everything else runs on your machine, so `ssh-local:` reads your keys
 ## Web UI
 
 ```
-./start.sh                            # or: python3 pq_scan.py ui
-./start.sh --port 9000 --no-browser
+./start.sh                                # or: python3 pq_scan.py ui
+./start.sh --port 9000                    # another port (default 8765)
+./start.sh --no-browser                   # print the address instead of opening a browser
+./start.sh --runs-dir ~/pq-scan-runs      # keep past runs somewhere else
 ```
 
-- One section per category: websites, mail and other servers, and SSH work today. The other
-  categories show the checks they will run and switch on as each phase is built.
-- Enter targets, pick options, start, and follow progress. Each target shows its verdict,
-  findings (with why and how to fix), and the evidence: handshakes and certificate chains for
-  TLS, keys for tokens and DNSSEC, algorithm lists and keys for SSH.
-- Past runs are kept in `pq-scan/reports/runs/` (git-ignored). Download any run as Markdown,
-  JSON or text, or scan the same targets again.
+Before it starts, `start.sh` checks for Python 3.8+ and says what will scan websites (local
+OpenSSL 3.5+, or Docker). When you are logged in over SSH it prints the port-forward command to
+run on your own computer, for example `ssh -L 8765:127.0.0.1:8765 user@server`.
 
-The UI runs the same command-line scanner in the background, so results match the CLI and
-the Docker fallback works the same way. It listens on 127.0.0.1 only, checks the Host header
-and needs a per-session token for anything that starts or deletes a scan, so other websites
-open in your browser can't use it. Standard library only.
+**Categories.** The home page has one card per category. Each card lists the target forms it
+accepts and the checks it runs:
 
-Command line only: `--fail-on` (exit codes for CI), `-f FILE` (in the UI, paste the list),
-`--save-raw` (raw OpenSSL output for bug reports) and `--from-json` (in the UI, download a
-past run in another format instead).
+| Category | Example targets |
+|---|---|
+| Websites (TLS) | `www.example.com`, `https://api.example.com:8443/` |
+| Mail and other servers | `smtp://mail.example.com`, `imaps://mail.example.com`, `origin.example.com@203.0.113.10`, `jwks:https://login.example.com/.well-known/jwks.json` |
+| SSH | `ssh://git.example.com`, `ssh-local:` |
+| Files and keystores | `files:/etc/ssl`, `files:~/keystore.p12`, `truststores:`, `gpg:`, `k8s:`, `image:nginx:latest` |
+| Code and config | `code:~/projects/my-app` |
+| Cloud and signing | `aws:`, `azure:`, `gcp:my-project`, `pkcs11:/usr/lib/softhsm/libsofthsm2.so`, `signing:~/build`, `saml:https://idp.example.com/metadata` |
+
+**Options** (under each category's target box):
+
+- **Profile:** `default`, or `cnsa2`, which adds the CNSA 2.0 rules: ML-KEM-1024 key exchange,
+  ML-DSA-87 signatures and AES-256.
+- **SNI / server name:** send this name instead of the host, when you scan by IP address.
+- **Private CA file (PEM):** trust your internal CA when checking chains.
+- **Timeout per handshake (s)** and **Warn when expiring within (days)**.
+- **DNSSEC:** also check the zone of every host, optionally through a given resolver.
+- **Keystore password (PKCS#12):** for `.p12`/`.pfx` files. Java keystores need none.
+
+**Results.** Progress shows live. Each target gets a verdict (key exchange and identity), the
+findings with why each matters and how to fix it, and the evidence: handshakes and certificate
+chains, SSH algorithm lists, keys, file and line hits in code, cloud resources and signers.
+
+**Past runs** are kept in `pq-scan/reports/runs/` (git-ignored). Open any run again, download it
+as Markdown, JSON, text or CBOM, **Scan again** with the same targets and options, or delete it.
+
+The UI runs the same command-line scanner in the background, so results match the CLI and the
+Docker fallback works the same way. It listens on 127.0.0.1 only, checks the Host header and
+needs a per-session token for anything that starts or deletes a scan, so other websites open
+in your browser can't use it. Standard library only.
+
+Command line only: `--fail-on` and `--fail-on-new` (exit codes for CI), `-c` config files,
+`--baseline`, `-f FILE` (in the UI, paste the list), `--format sarif`, `--save-raw` and
+`--from-json` (in the UI, download a past run in another format instead).
+
+## Testing
+
+### Try it on something safe
+
+Only scan systems you own or are allowed to test. To see every kind of result without touching
+anything of yours:
+
+```bash
+python3 pq_scan.py www.albinsblog.com           # hybrid post-quantum key exchange, classical certificate
+python3 pq_scan.py ssh://github.com             # public SSH server
+python3 pq_scan.py all                          # this machine: SSH keys and config, trust stores, GPG, signing keys
+python3 pq_scan.py code:.                       # pq-scan's own source code
+```
+
+`./tests/lab/run-lab.sh` (below) also starts deliberately weak local servers, and you can point
+the UI at them while it runs.
+
+### Test pq-scan itself
+
+From `pq-scan/`:
+
+| Command | What it runs | Needs |
+|---|---|---|
+| `python3 -m unittest discover -s tests -t .` | About 100 unit tests on saved handshakes, fixture files and fake cloud CLIs. Takes about 20 seconds. | Python 3.8+; openssl and git for some tests (skipped if missing) |
+| `./tests/lab/run-lab.sh` | The lab: about 60 scenarios against real local servers in an Alpine container: TLS (good, legacy, weak, expired, mTLS), STARTTLS, SSH, keystores, PGP, an HSM token through SoftHSM, signing | Docker |
+| `./tests/check-before-push.sh` | Everything: unit tests, lab, a real scan, exit codes, Python 3.8, a fresh copy of only the files git would push, CBOM and SARIF schema checks, and no keys or junk committed | Docker and internet |
+
+The same tests run on GitHub for every push, on Linux and macOS, through
+[.github/workflows/pq-scan-test.yml](../.github/workflows/pq-scan-test.yml).
 
 ## What it checks
 
@@ -321,7 +378,7 @@ points back to a finding.
 | `docs/RULES.md` | The catalogue, generated |
 | `tests/` | Unit tests on saved handshakes and synthetic results: `python3 -m unittest discover -s tests -t .` |
 | `tests/check-before-push.sh` | Every check in one command: unit tests, lab, a real scan, Python 3.8, fresh copy, no keys or junk |
-| `tests/lab/` | End-to-end lab: 15 local OpenSSL servers, one per scenario, in Docker: `./tests/lab/run-lab.sh` |
+| `tests/lab/` | End-to-end lab in Docker, one local server or file per scenario: `./tests/lab/run-lab.sh` |
 
 ## Roadmap
 
