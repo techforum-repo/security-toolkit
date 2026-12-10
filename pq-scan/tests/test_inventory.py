@@ -181,11 +181,29 @@ class Rules(unittest.TestCase):
         ids = {f.rule.id for f in evaluate_inventory(res).findings}
         self.assertEqual(ids, {"INV-005"})
 
+    def test_trust_stores_alone_are_facts(self):
+        res = inventory.InventoryScan("truststores:", "truststores")
+        res.stores = [inventory.Store("/etc/ssl/certs/ca-certificates.crt", "pem", 120, {"RSA 4096": 59}, 0)]
+        ev = evaluate_inventory(res)
+        self.assertEqual({f.rule.id for f in ev.findings}, {"INV-005"})
+        self.assertEqual(ev.verdict.worst, "none")            # nothing to fix and nothing done right: "none", not "pass"
+
+    def test_stale_trust_store(self):
+        res = inventory.InventoryScan("truststores:", "truststores")
+        res.stores = [inventory.Store("/usr/lib/python3/dist-packages/certifi/cacert.pem", "pem", 146, {"RSA 4096": 63}, 0,
+                                      expired=3)]
+        ev = evaluate_inventory(res)
+        self.assertEqual({f.rule.id for f in ev.findings}, {"INV-005", "INV-013"})
+        self.assertEqual(ev.verdict.worst, "low")
+        self.assertIn("3 expired roots, 146 in all", [f for f in ev.findings if f.rule.id == "INV-013"][0].detail)
+
     def test_old_library_in_image(self):
         res = inventory.InventoryScan("image:x", "image", libraries=["OpenSSL 3.0.13 (/usr/lib/libcrypto.so.3)"])
         self.assertEqual({f.rule.id for f in evaluate_inventory(res).findings}, {"INV-008"})
         res.libraries = ["OpenSSL 3.5.1 (/usr/lib/libcrypto.so.3)"]
-        self.assertEqual({f.rule.id for f in evaluate_inventory(res).findings}, {"INV-010"})
+        ev = evaluate_inventory(res)
+        self.assertEqual({f.rule.id for f in ev.findings}, {"INV-010"})
+        self.assertEqual(ev.verdict.worst, "pass")            # only a good finding: "pass"
 
 
 if __name__ == "__main__":

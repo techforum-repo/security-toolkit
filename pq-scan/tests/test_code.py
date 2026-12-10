@@ -21,6 +21,11 @@ KeyPairGenerator pq = KeyPairGenerator.getInstance("ML-DSA");     // CODE-005
 MessageDigest md = MessageDigest.getInstance("SHA-1");            // CODE-006
 KeyPairGenerator ignored = KeyPairGenerator.getInstance("EC");    // pq-scan: ignore
 ''',
+    "tools/find_keys.py": '''
+MARKER = "-----BEGIN RSA PRIVATE KEY-----"     # code that looks for keys: not a key, now or in history
+def is_key(text):
+    return MARKER in text
+''',
     "app/pq.py": '''
 import oqs
 kem = oqs.KeyEncapsulation("ML-KEM-768")                                   # CODE-005
@@ -130,6 +135,9 @@ class Repo(unittest.TestCase):
         self.assertEqual(self.lines("CODE-005", j), [8])
         self.assertEqual(self.lines("CODE-006", j), [9])
 
+    def test_key_marker_in_code_is_not_a_key(self):
+        self.assertEqual([h for h in self.res.hits if h.path == "tools/find_keys.py"], [])   # neither tree nor history
+
     def test_pq_names_in_text_dont_count(self):
         self.assertEqual(self.lines("CODE-005", "app/pq.py"), [3, 6, 9])     # label, comment and chart keys don't count
         self.assertEqual(self.lines("CODE-005", "web/pq.js"), [2, 3, 5])  # the caption doesn't count
@@ -197,3 +205,18 @@ class Repo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOnly(unittest.TestCase):
+    def test_weak_crypto_only_in_tests_is_info_but_keys_stay_high(self):
+        res = code.CodeScan("code:x", "/x")
+        res.hits = [code.Hit("CODE-003", "tests/test_a.py", 4, "RSA key of 1024 bits", test=True),
+                    code.Hit("CODE-004", "tests/fixtures/server.key", 1, "private key (RSA 2048)", test=True)]
+        ev = evaluate_code(res)
+        sev = {f.rule.id: f.severity for f in ev.findings}
+        self.assertEqual(sev["CODE-003"], "info")                  # test-only weak crypto: a fact
+        self.assertEqual(sev["CODE-004"], "high")                  # a committed key is a key, test or not
+        self.assertEqual(ev.verdict.worst, "high")
+        self.assertTrue([f for f in ev.findings if f.rule.id == "CODE-003"][0].detail.startswith("only in test files"))
+        res.hits.append(code.Hit("CODE-003", "src/app.py", 9, "RSA key of 1024 bits"))
+        self.assertEqual({f.rule.id: f.severity for f in evaluate_code(res).findings}["CODE-003"], "high")

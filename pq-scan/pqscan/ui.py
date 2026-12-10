@@ -207,7 +207,7 @@ class Runs:
             else:
                 worsts = {r["verdict"]["worst"] for r in res["results"]}
                 m.update(status="done", progress=m["total"], summary=res["summary"],
-                         worst=next((s for s in ("high", "medium", "low", "pass", "not scanned") if s in worsts), None))
+                         worst=next((s for s in ("high", "medium", "low", "pass", "none", "not scanned") if s in worsts), None))
             self._write_meta(rid, m)
 
 

@@ -32,10 +32,15 @@ class Rule:
 class Finding:
     rule: Rule
     detail: str = ""             # what was seen, e.g. "negotiated X25519; PQ groups accepted: none"
+    level: str = ""              # set only when this finding is less severe than its rule (e.g. hits only in tests)
+
+    @property
+    def severity(self) -> str:
+        return self.level or self.rule.severity
 
     def to_dict(self) -> dict:
         r = self.rule
-        return {"id": r.id, "severity": r.severity, "area": r.area, "title": r.title,
+        return {"id": r.id, "severity": self.severity, "area": r.area, "title": r.title,
                 "detail": self.detail, "why": r.why, "fix": r.fix}
 
 
@@ -147,7 +152,7 @@ RULES: list[Rule] = [
       "Every certificate type needs its own PQ plan, and the RSA one is often forgotten.",
       "Include all served certificates in the inventory. Drop RSA if no clients need it."),
     R("ID-009", 2, "low", "tls-identity", "Client certificates required (mTLS) with classical CAs",
-      "The server requests a client certificate. Acceptable CA names point to classical CAs.",
+      "The server requires a client certificate, or requests one and names the CAs it accepts.",
       "Client identities have the same quantum exposure, and client fleets are slow to update.",
       "Inventory client certificate issuance. Plan PQ for the client CA."),
 
@@ -329,6 +334,10 @@ RULES: list[Rule] = [
       "Certificates past their expiry, outside trust stores.",
       "Clutter that hides what is in use, and a sign the owner may be gone.",
       "Delete them, or find out what still loads them."),
+    R("INV-013", 4, "low", "inventory", "Out-of-date trust store",
+      "A trust store copy still holds roots that have expired: a sign it isn't updated with the system store.",
+      "An expired root can't validate new certificates, so it isn't a risk by itself. But a stale copy also misses newer roots and later distrust decisions, and it will miss post-quantum roots when they arrive.",
+      "Update whatever ships that copy (the OS package, pip install -U certifi, the JDK), or point the program at the system store."),
 
     # ======================================================== code, dependencies and config (phase 5)
     R("CODE-001", 5, "low", "code", "Classical public-key crypto in code",

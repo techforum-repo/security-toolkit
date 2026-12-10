@@ -170,7 +170,8 @@ def evaluate(scan: ScanResult, profile: str = "default", expiry_days: int = 30,
         served.setdefault(_family(c), c)
     if len(served) > 1:
         add("ID-008", "; ".join(f"{fam}: {_cn(c.subject)} ({c.key_label})" for fam, c in served.items()))
-    if d.client_cert_requested:
+    # An optional request with no CA names is common on mail servers and says nothing about a client CA.
+    if d.client_cert_requested and (d.client_cert_required or d.client_ca_names):
         add("ID-009", f"client certificate {'required' if d.client_cert_required else 'requested (optional)'}; "
                       f"acceptable CAs: {', '.join(d.client_ca_names) or 'none listed'}")
 
@@ -253,9 +254,14 @@ def _family(c: Cert) -> str:
 def _settle(ev: Evaluation) -> Evaluation:
     """Sort findings by severity and set the verdict's worst severity."""
     order = {s: i for i, s in enumerate(SEVERITIES)}
-    ev.findings.sort(key=lambda f: (order[f.rule.severity], f.rule.id))
-    real = [f.rule.severity for f in ev.findings if f.rule.severity not in ("info", "pass")]
-    ev.verdict.worst = "not scanned" if ev.scan and ev.scan.error else (min(real, key=order.get) if real else "pass")
+    ev.findings.sort(key=lambda f: (order[f.severity], f.rule.id))
+    real = [f.severity for f in ev.findings if f.severity not in ("info", "pass")]
+    if ev.scan and ev.scan.error:
+        ev.verdict.worst = "not scanned"
+    elif real:
+        ev.verdict.worst = min(real, key=order.get)
+    else:                       # nothing to fix: "pass" if something was done right, "none" if there were only facts
+        ev.verdict.worst = "pass" if any(f.severity == "pass" for f in ev.findings) else "none"
     return ev
 
 
@@ -558,6 +564,9 @@ def evaluate_inventory(scan, profile: str = "default") -> Evaluation:
         if roots:
             lines.append(f"{len(roots)} loose copies of public roots ({_labels(roots)}), e.g. {roots[0].path}")
         add("INV-005", "; ".join(lines[:10]) + (f"; and {len(lines) - 10} more" if len(lines) > 10 else ""))
+    stale = [s for s in scan.stores if s.expired]
+    if stale:
+        add("INV-013", _list(stale, lambda s: f"{s.path} ({s.expired} expired root{'s' if s.expired > 1 else ''}, {s.count} in all)", 5))
     exposed = [i for i in items if i.what == "private key" and i.container not in ("k8s", "pkcs12", "jks", "jceks")
                and (i.encrypted is False or i.open_perms)]
     if exposed:
@@ -647,7 +656,13 @@ def evaluate_code(scan, profile: str = "default") -> Evaluation:
             files = len({h.path for h in hits})
             tests = sum(h.test for h in hits)
             head = f"{len(hits)} place(s) in {files} file(s)" + (f", {tests} in tests" if tests else "") + ": "
-            add(rule, head + _list(hits, _where, 6))
+            if tests == len(hits) and rule != "CODE-004":
+                # Test code isn't shipped, so weak crypto there is a fact, not a risk. A committed private key is
+                # still a leaked key, so CODE-004 keeps its severity.
+                if BY_ID[rule].profile in ("default", profile):
+                    out.append(Finding(BY_ID[rule], "only in test files: " + head + _list(hits, _where, 6), level="info"))
+            else:
+                add(rule, head + _list(hits, _where, 6))
     no_pq = [d for d in scan.deps if d.status == "no-pq"]
     pq_api = [d for d in scan.deps if d.status == "pq-api"]
     pq_ok = [d for d in scan.deps if d.status in ("pq-default", "pq-lib")]
@@ -675,7 +690,8 @@ def evaluate_code(scan, profile: str = "default") -> Evaluation:
             key = re.split(r"[ (]", h.what)[0]
             algs[key] = algs.get(key, 0) + 1
         top = ", ".join(f"{k} ×{n}" if n > 1 else k for k, n in sorted(algs.items(), key=lambda kv: -kv[1])[:4])
-        v.identity, v.identity_safe = f"classical crypto in {len({h.path for h in classical})} file(s) ({top})", False
+        where = "only in tests, " if all(h.test for h in classical) else ""
+        v.identity, v.identity_safe = f"classical crypto {where}in {len({h.path for h in classical})} file(s) ({top})", False
     elif pq_code:
         v.identity, v.identity_safe = "post-quantum APIs only", True
     else:

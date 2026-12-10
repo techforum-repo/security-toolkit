@@ -530,6 +530,16 @@ def jwk_private(res: CodeScan, rel: str, text: str, is_test: bool) -> None:
             return
 
 
+PEM_KEY = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\r?\n(?:[A-Za-z-]+: [^\n]*\r?\n)*\r?\n?"
+                     rb"(?:[A-Za-z0-9+/=]{40,}\r?\n)+[A-Za-z0-9+/=]*\r?\n?-----END [A-Z ]*PRIVATE KEY-----")
+
+
+def _real_key(git: str, top: str, rev: str, path: str) -> bool:
+    """True if the file at that revision holds a PEM private key with a body, not just the marker text."""
+    p = subprocess.run([git, "-C", top, "show", f"{rev}:{path}"], capture_output=True, timeout=60)
+    return p.returncode == 0 and bool(PEM_KEY.search(p.stdout))
+
+
 def git_history(res: CodeScan, root: str) -> None:
     git = shutil.which("git")
     if not git:
@@ -552,7 +562,12 @@ def git_history(res: CodeScan, root: str) -> None:
             current = ln[2:]
         elif ln.strip():
             rel = os.path.relpath(os.path.join(top, ln.strip()), os.path.realpath(root))   # git gives the resolved path
-            if rel in reported:
+            if rel in reported or not current:
+                continue
+            # -G matches the marker text anywhere, including code that searches for it. Count the commit only if
+            # the file, as of that commit or just before it (a commit that removed the key), holds a real PEM key.
+            rev = current.split()[0]
+            if not any(_real_key(git, top, r, ln.strip()) for r in (rev, rev + "^")):
                 continue
             reported.add(rel)
             if rel in present:                             # already reported from the tree: say since when

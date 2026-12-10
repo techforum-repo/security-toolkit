@@ -36,6 +36,13 @@ class Kex(unittest.TestCase):
         self.assertTrue(ev.verdict.kex_safe)
         self.assertEqual(ev.verdict.worst, "low")
 
+    def test_optional_client_cert_without_cas_is_not_mtls(self):
+        d = Handshake(ok=True, protocol="TLSv1.3", group="X25519MLKEM768", verify="OK", certs=[EC_LEAF],
+                      client_cert_requested=True)
+        self.assertNotIn("ID-009", ids(evaluate(scan(d, ["X25519MLKEM768"]), now=NOW)))
+        d.client_cert_required = True
+        self.assertIn("ID-009", ids(evaluate(scan(d, ["X25519MLKEM768"]), now=NOW)))
+
     def test_classical(self):
         d = Handshake(ok=True, group="X25519", verify="OK", certs=[EC_LEAF])
         self.assertIn("KX-001", ids(evaluate(scan(d), now=NOW)))

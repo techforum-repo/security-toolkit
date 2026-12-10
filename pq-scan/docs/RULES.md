@@ -224,7 +224,7 @@ Generated from `pqscan/rules.py`. Do not edit by hand.
 
 ### ID-009 · low · Client certificates required (mTLS) with classical CAs
 
-- **Detect:** The server requests a client certificate. Acceptable CA names point to classical CAs.
+- **Detect:** The server requires a client certificate, or requests one and names the CAs it accepts.
 - **Why it matters:** Client identities have the same quantum exposure, and client fleets are slow to update.
 - **Fix:** Inventory client certificate issuance. Plan PQ for the client CA.
 
@@ -435,6 +435,12 @@ Generated from `pqscan/rules.py`. Do not edit by hand.
 - **Detect:** Certificates past their expiry, outside trust stores.
 - **Why it matters:** Clutter that hides what is in use, and a sign the owner may be gone.
 - **Fix:** Delete them, or find out what still loads them.
+
+### INV-013 · low · Out-of-date trust store
+
+- **Detect:** A trust store copy still holds roots that have expired: a sign it isn't updated with the system store.
+- **Why it matters:** An expired root can't validate new certificates, so it isn't a risk by itself. But a stale copy also misses newer roots and later distrust decisions, and it will miss post-quantum roots when they arrive.
+- **Fix:** Update whatever ships that copy (the OS package, pip install -U certifi, the JDK), or point the program at the system store.
 
 ## Phase 5
 

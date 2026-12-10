@@ -106,6 +106,8 @@ www.albinsblog.com:443
                 negotiated X25519MLKEM768. PQ groups accepted alone: X25519MLKEM768
 ```
 
+How to read that, and every other kind of result: [Reading the output](#reading-the-output).
+
 | Option | Meaning |
 |---|---|
 | `--format text\|json\|markdown\|cbom\|sarif`, `-o FILE` | Report format and destination. JSON with `--include-raw` adds the scan data (probes, hits, keys). See [Output formats](#output-formats). |
@@ -154,6 +156,69 @@ Each TLS target gets about 20 short handshakes, including HTTP/3 for HTTPS targe
 normal client traffic, but it may show up in the server's logs or a WAF. Token, DNSSEC and SSH
 checks need no OpenSSL 3.5 or Docker. When Docker stands in for OpenSSL, only the TLS targets
 run in it; everything else runs on your machine, so `ssh-local:` reads your keys, not the container's.
+
+## Reading the output
+
+Each target gets a block like the example above:
+
+```
+<target>
+  <summary line 1>      what pq-scan found on the first axis (key exchange, runtime, keys…)
+  <summary line 2>      the second axis (identity, crypto calls, host keys…)
+  Worst:        <value> the most serious problem in this block
+                        (blank line)
+  <LEVEL>  <RULE-ID>  <title>
+                <what was seen: the evidence, with file and line or host and value>
+                Fix: <what to change>    (only on HIGH, MEDIUM and LOW)
+  ...
+N target(s): high 0, medium 0, low 4, info 2, pass 1
+```
+
+### Levels
+
+| Level | Meaning | Example |
+|---|---|---|
+| **HIGH** | Fix soon. A weakness today, quantum or not. | Expired certificate, TLS 1.0 accepted, a private key committed to git |
+| **MEDIUM** | Plan a fix. Post-quantum is practical here and not used, or a real hygiene problem. | No hybrid key exchange on a server; an SSH key without a passphrase |
+| **LOW** | Track it. Classical, but nothing better is widely available yet. | ECDSA web certificate, classical code-signing key |
+| **INFO** | A fact for the inventory. Nothing is wrong. | The roots in your trust stores; a cloud service that is switched off |
+| **PASS** | Something already done right. | Post-quantum key exchange in use |
+
+### The Worst line
+
+| Value | Read it as |
+|---|---|
+| `high`, `medium`, `low` | The most serious problem in the block. Start with the findings at that level. |
+| `pass (nothing to fix, something done right)` | No problems, and at least one PASS finding. |
+| `none (nothing to fix, facts only)` | No problems and nothing to praise: only INFO findings, or nothing found (a repository with no crypto calls, an unsigned DNS zone, an empty cloud project). |
+| `not scanned` | The target couldn't be reached or read. The finding below it says why. |
+
+The last line counts findings by level across all targets, so `pass 0` there only means no PASS findings, not that something failed.
+
+### The two summary lines, by kind
+
+| Kind | Line 1 | Line 2 |
+|---|---|---|
+| Websites and other TLS servers | `Key exchange:` hybrid, classical or none | `Identity:` leaf and root key types |
+| SSH servers | `Key exchange:` the negotiated algorithm | `Host keys:` |
+| `ssh-local:` | `Key exchange:` what your client would use | `Keys:` your key files |
+| `code:` | `Runtime:` the language or library versions found, and whether they can do post-quantum | `Crypto calls:` classical, post-quantum only, or none; "only in tests" when every hit is in test files |
+| Cloud (`aws:`, `azure:`, `gcp:`) | `TLS policies:` load balancer and CDN policies | `Keys, certs:` KMS keys and certificates |
+| `pkcs11:` | `Keys, certs:` token objects | |
+| `files:`, `truststores:`, `gpg:`, `k8s:`, `image:` | `Found:` what was on disk, by algorithm | |
+| `jwks:`, `oidc:` | `Signing keys:` | |
+| `dns:` | `DNSSEC keys:` signed or unsigned, and the key algorithms | |
+| `signing:`, `saml:` | `Signers:` or `Certificates:` | |
+
+### Judgment calls worth knowing
+
+- **Test files.** Code hits under `tests/`, `fixtures/`, `examples/` and similar are marked `(test)`. If every hit of a rule is in test files, the finding becomes INFO and starts with "only in test files". Test code isn't shipped. A committed private key stays HIGH wherever it is, because a leaked key is a leaked key.
+- **Public trust store roots are INFO.** You can't replace them yourself, and no public post-quantum roots exist yet. A store copy that still holds expired roots is LOW (INV-013): it isn't kept up to date, so it will also miss post-quantum roots when they arrive.
+- **Mail servers.** Many still accept TLS 1.0 and non-forward-secret RSA key exchange for old clients. pq-scan reports that as HIGH because it is weak; whether you can turn it off depends on who connects.
+- **What pq-scan can't see.** It sees what it can reach. Behind a CDN, `name@origin` shows what the origin supports, not what the CDN chose on that hop. That needs the CDN's or the origin's logs.
+- To silence one line of code on purpose, add a `pq-scan: ignore` comment to it. To skip whole paths, list them in a `.pqscanignore` file at the repository root.
+
+Every rule, with its level, why it matters and how to fix it: `python3 pq_scan.py --list-rules`, or [docs/RULES.md](docs/RULES.md).
 
 ## Web UI
 

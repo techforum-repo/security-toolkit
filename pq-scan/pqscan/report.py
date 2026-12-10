@@ -14,7 +14,9 @@ from .rules import SEVERITIES
 FORMATS = ("text", "json", "markdown", "cbom", "sarif")
 NEEDS_SCAN = ("cbom", "sarif")         # built from the scan data, not only the findings
 ACTION = ("high", "medium", "low")
-ICON = {"high": "🔴", "medium": "🟠", "low": "🟡", "info": "🔵", "pass": "🟢", "not scanned": "⚪"}
+ICON = {"high": "🔴", "medium": "🟠", "low": "🟡", "info": "🔵", "pass": "🟢", "none": "⚪", "not scanned": "⚫"}
+# How the "Worst" line reads in the text report: the two "nothing to fix" values say so.
+WORST_TEXT = {"pass": "pass (nothing to fix, something done right)", "none": "none (nothing to fix, facts only)"}
 
 
 def to_doc(evals, meta: dict | None = None, include_raw: bool = False) -> dict:
@@ -101,14 +103,14 @@ def _text(doc: dict) -> str:
         elif r.get("kind", "tls") in ("dns", "jwks", "oidc", "files", "truststores", "gpg", "k8s", "image", "signing", "saml", "pkcs11"):
             label = {"dns": "DNSSEC keys:  ", "jwks": "Signing keys: ", "oidc": "Signing keys: ", "pkcs11": "Keys, certs:  ",
                      "signing": "Signers:      ", "saml": "Certificates: "}.get(r["kind"], "Found:        ")
-            lines += [r["target"], f"  {label}{v['identity']}", f"  Worst:        {v['worst']}", ""]
+            lines += [r["target"], f"  {label}{v['identity']}", f"  Worst:        {WORST_TEXT.get(v['worst'], v['worst'])}", ""]
         else:
             ident = {"ssh": "Host keys:   ", "ssh-local": "Keys:        ", "code": "Crypto calls:",
                      "aws": "Keys, certs: ", "azure": "Keys, certs: ", "gcp": "Keys, certs: ", "pkcs11": "Keys, certs: "}.get(r.get("kind"), "Identity:    ")
             lines += [r["target"],
                       f"  {'Runtime:     ' if r.get('kind') == 'code' else 'TLS policies:' if r.get('kind') in ('aws', 'azure', 'gcp', 'pkcs11') else 'Key exchange:'} {v['kex']}",
                       f"  {ident} {v['identity']}",
-                      f"  Worst:        {v['worst']}", ""]
+                      f"  Worst:        {WORST_TEXT.get(v['worst'], v['worst'])}", ""]
         for f in r["findings"]:
             lines.append(f"  {f['severity'].upper():<7}{f['id']:<9}{f['title']}")
             if f["detail"]:
