@@ -324,6 +324,53 @@ it. The full text is in [docs/RULES.md](docs/RULES.md), generated from `pqscan/r
 | Cloud and keys: KMS and HSM keys, managed certificates, live load balancer TLS policies, secrets managers | CLD-001 to CLD-004 | 6 |
 | Signing: firmware and software signing, document and email signing, SAML | SIG-001 to SIG-003 | 6 |
 
+## Adding a rule
+
+Every case pq-scan reports is a rule in `pqscan/rules.py`, the single source of truth. There are
+two kinds of change.
+
+**1. A new pattern for an existing rule.** This is the most common change, for example another
+library call that generates RSA keys, or another config syntax that pins TLS groups. Add one line
+to the `SRC` table (source code) or the `CFG` table (config files) in `pqscan/code.py`:
+
+```python
+#  rule        languages   regex                                   what the report shows
+("CODE-001", {"php"},    r'openssl_pkey_new\(',                   "OpenSSL key generation"),
+```
+
+`{1}` in the last field inserts the regex's first group, so `"{1} key generation"` can say which
+algorithm. Use `{"*"}` for every language.
+
+**2. A new rule.** Four steps:
+
+1. Add it to `RULES` in `pqscan/rules.py`, next to its neighbours:
+   ```python
+   R("INV-014", 4, "low", "inventory", "Short title",
+     "How it's detected.",
+     "Why it matters.",
+     "How to fix it."),
+   ```
+   The ID prefix says the area (KX key exchange, ID identity, PR protocol, EP endpoints, SSH, INV
+   files, CODE/CFG/DEP code, CLD cloud, SIG signing, CN CNSA 2.0, ER errors). The level is
+   `high`, `medium`, `low`, `info` or `pass`, as in [Levels](#levels).
+2. Make the scanner collect what the rule needs, if it doesn't already. Scanners are one module per
+   area: `tls.py`, `ssh.py`, `dnssec.py`, `jwks.py`, `inventory.py`, `code.py`, `cloud.py` and `sign.py`.
+3. Raise it in the matching function in `pqscan/evaluate.py`, with the evidence as the detail:
+   `add("INV-014", f"{path}: what was seen")`.
+4. Add a unit test that should raise it and one that shouldn't. For live servers, add a lab
+   scenario in `tests/lab/` as well.
+
+Then regenerate the catalogue and run everything:
+
+```bash
+python3 pq_scan.py --list-rules > docs/RULES.md
+./tests/check-before-push.sh
+```
+
+`tests/test_catalogue.py` fails if a rule is in `rules.py` but no check raises it, if code raises an
+ID that isn't in `rules.py`, or if a rule is missing its title, detection, why or fix. The text, JSON,
+Markdown, SARIF and CBOM outputs and the web UI pick up new rules automatically.
+
 ## Running it regularly
 
 ### A scan config
