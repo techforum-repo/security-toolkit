@@ -27,6 +27,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # git history, to find keys that were committed and removed
-      - uses: YOUR-GITHUB-USER/security-toolkit/pq-scan@pq-scan-v0.7.0
+      - uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.0
         with:
           fail-on-new: high       # fail when a new high finding appears; old ones show in the summary
