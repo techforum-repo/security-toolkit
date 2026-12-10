@@ -1,0 +1,111 @@
+name: pq-scan
+description: Find cryptography a quantum computer could break, in code, configs, servers and cloud accounts; compare with the last run.
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  config:
+    description: Scan config (option = value lines and one target per line). Used if the file exists.
+    default: pq-scan.conf
+  targets:
+    description: Extra targets, space separated (for example "code:. www.example.com").
+    default: ""
+  fail-on:
+    description: Fail the job if any finding is at least this severe (high, medium, low, never).
+    default: never
+  fail-on-new:
+    description: Fail only if a finding that was not in the last run is at least this severe (high, medium, low, or empty).
+    default: high
+  compare:
+    description: Keep the last result in the Actions cache and report what changed since then.
+    default: "true"
+  sarif:
+    description: Upload findings to GitHub code scanning (needs security-events write permission).
+    default: "true"
+  profile:
+    description: default, or cnsa2 for the stricter CNSA 2.0 rules.
+    default: default
+
+outputs:
+  exit-code:
+    description: 0 clean, 1 a threshold was crossed, 2 nothing could be scanned.
+    value: ${{ steps.scan.outputs.exit-code }}
+  result:
+    description: Path of the JSON result.
+    value: ${{ steps.scan.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore last result
+      if: inputs.compare == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: .pq-scan-baseline
+        key: pq-scan-baseline-${{ github.workflow }}-${{ github.run_id }}
+        restore-keys: pq-scan-baseline-${{ github.workflow }}-
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        PQ_CONFIG: ${{ inputs.config }}
+        PQ_TARGETS: ${{ inputs.targets }}
+        PQ_FAIL_ON: ${{ inputs.fail-on }}
+        PQ_FAIL_ON_NEW: ${{ inputs.fail-on-new }}
+        PQ_COMPARE: ${{ inputs.compare }}
+        PQ_PROFILE: ${{ inputs.profile }}
+        PQ: ${{ github.action_path }}/pq_scan.py
+      run: |
+        set -u
+        out="$RUNNER_TEMP/pq-scan"; mkdir -p "$out"
+        args=(--quiet --include-raw --format json --output "$out/result.json" --profile "$PQ_PROFILE" --fail-on "$PQ_FAIL_ON")
+        [ -f "$PQ_CONFIG" ] && args+=(--config "$PQ_CONFIG")
+        if [ "$PQ_COMPARE" = "true" ] && [ -f .pq-scan-baseline/last.json ]; then
+          args+=(--baseline .pq-scan-baseline/last.json)
+          [ -n "$PQ_FAIL_ON_NEW" ] && args+=(--fail-on-new "$PQ_FAIL_ON_NEW")
+        fi
+        read -r -a extra <<< "$PQ_TARGETS"
+        rc=0; python3 "$PQ" "${args[@]}" -- "${extra[@]}" || rc=$?
+        if [ ! -s "$out/result.json" ]; then echo "::error::pq-scan produced no result (exit $rc)"; exit "${rc:-2}"; fi
+        for f in markdown:report.md sarif:pq-scan.sarif cbom:cbom.json text:report.txt; do
+          python3 "$PQ" --from-json "$out/result.json" --format "${f%%:*}" --output "$out/${f#*:}"
+        done
+        cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p .pq-scan-baseline && cp "$out/result.json" .pq-scan-baseline/last.json
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        echo "result=$out/result.json" >> "$GITHUB_OUTPUT"
+        echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+    - name: Save result for the next run
+      if: inputs.compare == 'true' && always() && steps.scan.outputs.result != ''
+      uses: actions/cache/save@v4
+      with:
+        path: .pq-scan-baseline
+        key: pq-scan-baseline-${{ github.workflow }}-${{ github.run_id }}
+
+    - name: Upload to code scanning
+      if: inputs.sarif == 'true' && always() && steps.scan.outputs.result != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.dir }}/pq-scan.sarif
+        category: pq-scan
+
+    - name: Keep the reports and CBOM
+      if: always() && steps.scan.outputs.result != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: pq-scan-${{ github.run_id }}
+        path: ${{ steps.scan.outputs.dir }}
+
+    - name: Apply the result
+      shell: bash
+      env:
+        RC: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        case "$RC" in
+          0) echo "pq-scan: no threshold crossed" ;;
+          1) echo "::error::pq-scan: findings at or above the threshold; see the job summary"; exit 1 ;;
+          *) echo "::error::pq-scan: nothing could be scanned (exit $RC)"; exit "$RC" ;;
+        esac

@@ -1,0 +1,64 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=albinsblog.com
+   i:C=US, O=Google Trust Services, CN=WE1
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Nov 15 09:07:58 2026 GMT; NotAfter: Feb 13 10:06:42 2027 GMT
+ 1 s:C=US, O=Google Trust Services, CN=WE1
+   i:C=US, O=Google Trust Services LLC, CN=GTS Root R4
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA384
+   v:NotBefore: Dec 13 09:00:00 2023 GMT; NotAfter: Feb 20 14:00:00 2029 GMT
+ 2 s:C=US, O=Google Trust Services LLC, CN=GTS Root R4
+   i:C=BE, O=GlobalSign nv-sa, OU=Root CA, CN=GlobalSign Root CA
+   a:PKEY: EC, (secp384r1); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Nov 15 03:43:21 2023 GMT; NotAfter: Jan 28 00:00:42 2028 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIDjjCCAzOgAwIBAgIQVgcgTmRgdS4TTreay/C+ozAKBggqhkjOPQQDAjA7MQsw
+CQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYD
+VQQDEwNXRTEwHhcNMjYxMTE1MDkwNzU4WhcNMjcwMjEzMTAwNjQyWjAZMRcwFQYD
+VQQDEw5hbGJpbnNibG9nLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCQb
+jKkSC40NtI+p1zP6Nt/epYcpL2eZqPJCbEJ6uwPFDdSyhtBxqdntwu6bKAFhHpZI
+90cjJoWTjkYY8pEI9LCjggI5MIICNTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww
+CgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUO9in3fhyZoVLxNi2
+wJhGnoxe7KswHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYB
+BQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0
+MCsGA1UdEQQkMCKCDmFsYmluc2Jsb2cuY29tghAqLmFsYmluc2Jsb2cuY29tMBMG
+A1UdIAQMMAowCAYGZ4EMAQIBMDYGA1UdHwQvMC0wK6ApoCeGJWh0dHA6Ly9jLnBr
+aS5nb29nL3dlMS8yTmhObVowbk1XYy5jcmwwggENBgorBgEEAdZ5AgQCBIH+BIH7
+APkAdwBMY9yY5Zwdq4j2Hoo93q6Pq0SjN3tfm5TD+6Gc/MG+JgAAAaHerZGWAAAE
+AwBIMEYCIQDG7aBaYgYhzT3AIHp/vkvn6upEhZvIsvjK0wZE3MWXpgIhAIOeQgDJ
+Fop0C+6egB3yBCkVtgEltGnbXYXfqi+MKTDbAH4AooEAGHNOF24dR+CVQPOBulRm
+l81jqENQcW64CU7a8Q0AAAGh3q2SKwAIAAAFAEYK3xoEAwBHMEUCIE21o+opb1bv
+OuzM7CylCLp88OXHyXUoaa9G+QQtL1/0AiEAsU3IXsYcH/NTt3dj8+9s/afL+hZ2
+5gd7IIgGSv5/nSEwCgYIKoZIzj0EAwIDSQAwRgIhAO5OyslDxl1Cz3i32rRgMviE
+UXpVV545Oe2KXYt0Cr5fAiEA3mZqRzxPDpSLRJJsE1sQB2iIhVWFLrU3bIgPLzxB
+M5I=
+-----END CERTIFICATE-----
+subject=CN=albinsblog.com
+issuer=C=US, O=Google Trust Services, CN=WE1
+---
+No client certificate CA names sent
+Negotiated TLS1.3 group: X25519MLKEM768
+---
+SSL handshake has read 3783 bytes and written 1497 bytes
+Verification: OK
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Server public key is 256 bit
+This TLS version forbids renegotiation.
+No ALPN negotiated
+Early data was not sent
+Verify return code: 0 (ok)
+---
+Connecting to 172.67.156.226
+depth=2 C=US, O=Google Trust Services LLC, CN=GTS Root R4
+verify return:1
+depth=1 C=US, O=Google Trust Services, CN=WE1
+verify return:1
+depth=0 CN=albinsblog.com
+verify return:1
+287B372FD4770000:error:0A000410:SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert number 40

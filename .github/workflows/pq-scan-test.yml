@@ -1,0 +1,31 @@
+name: pq-scan tests
+on:
+  push:
+    paths: ["pq-scan/**", ".github/workflows/pq-scan-*.yml"]
+  pull_request:
+    paths: ["pq-scan/**"]
+permissions:
+  contents: read
+jobs:
+  unit:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.8", "3.13"]
+        exclude:
+          - os: macos-latest
+            python: "3.8"           # not available on Apple silicon runners
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+        working-directory: pq-scan
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./tests/lab/run-lab.sh
+        working-directory: pq-scan

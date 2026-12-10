@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pq-scan</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2125; --muted: #5f6870; --line: #e2e5e9; --hover: #f0f2f5;
+  --accent: #2557d6; --accent-text: #ffffff;
+  --high: #c5221f; --medium: #d35d00; --low: #a77b00; --info: #1a5fd0; --pass: #137333; --none: #6f767d;
+  --high-bg: #fce8e6; --medium-bg: #feefe3; --low-bg: #fef7e0; --info-bg: #e8f0fe; --pass-bg: #e6f4ea; --none-bg: #eceef0;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315; --panel: #1a1d20; --text: #e6e8ea; --muted: #9aa2a9; --line: #2c3136; --hover: #23272b;
+    --accent: #7aa2ff; --accent-text: #0b1020;
+    --high: #f28b82; --medium: #fcad70; --low: #fdd663; --info: #8ab4f8; --pass: #81c995; --none: #9aa0a6;
+    --high-bg: #3c1f1e; --medium-bg: #3d2a17; --low-bg: #3a3214; --info-bg: #1c2b45; --pass-bg: #1b3324; --none-bg: #2a2e32;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); text-decoration: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+header h1 { font-size: 16px; margin: 0; }
+header .ver { color: var(--muted); font-size: 12px; }
+header .spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: var(--none-bg); color: var(--muted); white-space: nowrap; }
+.pill.ok { background: var(--pass-bg); color: var(--pass); } .pill.warn { background: var(--low-bg); color: var(--low); } .pill.bad { background: var(--high-bg); color: var(--high); }
+.layout { display: grid; grid-template-columns: 270px 1fr; min-height: calc(100vh - 49px); }
+nav { border-right: 1px solid var(--line); background: var(--panel); padding: 14px 10px; overflow-y: auto; }
+nav h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 10px 6px; }
+nav h2:first-child { margin-top: 0; }
+.navitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; background: none; border-radius: 8px; text-align: left; cursor: pointer; }
+.navitem:hover { background: var(--hover); } .navitem.active { background: var(--info-bg); color: var(--info); }
+.navitem .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navitem.off .name { color: var(--muted); }
+.navitem small { color: var(--muted); font-size: 11px; }
+.runitem .name { font-size: 13px; } .runitem .sub { display: block; font-size: 11px; color: var(--muted); }
+main { padding: 22px 28px 60px; max-width: 1180px; width: 100%; }
+main h2 { font-size: 20px; margin: 0 0 4px; } .lead { color: var(--muted); margin: 0 0 18px; max-width: 760px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+.card h3 { font-size: 14px; margin: 0 0 10px; }
+label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+textarea, input[type=text], input[type=number], select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+textarea { min-height: 110px; font-family: var(--mono); font-size: 13px; resize: vertical; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.btn:hover { background: var(--hover); } .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.btn:disabled { opacity: .5; cursor: default; } .btn.danger { color: var(--high); }
+.hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.err { color: var(--high); margin: 8px 0 0; }
+details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.sev { display: inline-block; min-width: 64px; text-align: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.sev.high { background: var(--high-bg); color: var(--high); } .sev.medium { background: var(--medium-bg); color: var(--medium); }
+.sev.low { background: var(--low-bg); color: var(--low); } .sev.info { background: var(--info-bg); color: var(--info); }
+.sev.pass { background: var(--pass-bg); color: var(--pass); } .sev.none { background: var(--none-bg); color: var(--none); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr.click { cursor: pointer; } tr.click:hover td { background: var(--hover); } tr.sel td { background: var(--info-bg); }
+.mono { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.ok { color: var(--pass); } .no { color: var(--muted); } .bad { color: var(--high); } .warn { color: var(--low); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.chip { padding: 6px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+.chip b { font-size: 18px; margin-right: 6px; }
+.verdicts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.verdict { border-radius: 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--panel); }
+.verdict .k { font-size: 12px; color: var(--muted); } .verdict .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.verdict.good { border-color: var(--pass); } .verdict.good .v { color: var(--pass); }
+.verdict.warn { border-color: var(--low); } .verdict.badv { border-color: var(--high); } .verdict.badv .v { color: var(--high); }
+.finding { border: 1px solid var(--line); border-left: 4px solid var(--none); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; background: var(--panel); }
+.finding.high { border-left-color: var(--high); } .finding.medium { border-left-color: var(--medium); } .finding.low { border-left-color: var(--low); }
+.finding.info { border-left-color: var(--info); } .finding.pass { border-left-color: var(--pass); }
+.finding .t { display: flex; gap: 10px; align-items: center; font-weight: 600; } .finding .id { color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 400; }
+.finding dl { margin: 8px 0 0; display: grid; grid-template-columns: 64px 1fr; gap: 4px 10px; font-size: 13px; }
+.finding dt { color: var(--muted); } .finding dd { margin: 0; }
+.progress { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 10px 0; }
+.progress > div { height: 100%; background: var(--accent); transition: width .3s; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 14px; }
+.tab { padding: 8px 12px; border: 0; background: none; border-bottom: 2px solid transparent; cursor: pointer; color: var(--muted); }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.rule { border-bottom: 1px solid var(--line); padding: 8px 0; } .rule:last-child { border-bottom: 0; }
+.rule summary { display: flex; gap: 10px; align-items: center; color: var(--text); list-style: none; }
+.rule summary::-webkit-details-marker { display: none; }
+.rule .body { padding: 8px 0 4px 74px; font-size: 13px; } .rule .body p { margin: 0 0 6px; }
+.coming { background: var(--info-bg); color: var(--info); border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; }
+pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12px; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+.empty { color: var(--muted); padding: 10px; font-size: 13px; }
+@media (max-width: 820px) { .layout { grid-template-columns: 1fr; } nav { border-right: 0; border-bottom: 1px solid var(--line); } .verdicts { grid-template-columns: 1fr; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>pq-scan</h1><span class="ver">v__PQSCAN_VERSION__ · post-quantum readiness scanner</span>
+  <span class="spacer"></span><span id="status" class="pill">checking…</span>
+</header>
+<div class="layout">
+  <nav>
+    <h2>Scan</h2><div id="cats"></div>
+    <h2>Runs</h2><div id="runs"><div class="empty">No scans yet.</div></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<script>
+"use strict";
+const TOKEN = "__PQSCAN_TOKEN__";
+const SEV = ["high", "medium", "low", "info", "pass"];
+const SEV_LABEL = { high: "Fix now", medium: "Fix soon", low: "Plan", info: "Info", pass: "Good" };
+const PROBE_LABEL = {
+  default: "Modern client (PQ + classical offered)", classical_only: "Classical groups only",
+  tls1_3: "TLS 1.3", tls1_2: "TLS 1.2", tls1_2_krsa: "TLS 1.2 · RSA key exchange", tls1_2_dhe: "TLS 1.2 · DHE",
+  tls1_2_broken: "TLS 1.2 · broken ciphers", tls1_1: "TLS 1.1", tls1_0: "TLS 1.0",
+  no_sni: "Without SNI", sig_rsa: "RSA signatures only", sig_ec: "ECDSA / EdDSA signatures only",
+  sig_mldsa: "ML-DSA signatures only", quic: "HTTP/3 (QUIC)",
+};
+const SIG_PROBE_LABEL = { sig_rsa: "RSA-only clients", sig_ec: "ECDSA-only clients", sig_mldsa: "ML-DSA-only clients", no_sni: "Clients without SNI", quic: "HTTP/3 clients" };
+let state = { cats: [], rules: [], runs: [], status: null, prefill: null, poll: null };
+
+// ---------- tiny DOM helper: strings always become text nodes, never HTML
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+  return n;
+}
+const $ = (id) => document.getElementById(id);
+const sevClass = (s) => (SEV.includes(s) ? s : "none");
+const sevBadge = (s) => el("span", { class: "sev " + sevClass(s) }, s === "not scanned" ? "n/a" : s);
+const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-PQScan-Token": TOKEN, ...(opts.headers || {}) } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || r.statusText);
+  return body;
+}
+
+// ---------- sidebar
+function renderNav() {
+  const route = location.hash.slice(2).split("/");
+  $("cats").replaceChildren(...state.cats.map((c) =>
+    el("button", { class: "navitem" + (c.available ? "" : " off") + (route[0] === "cat" && route[1] === c.id ? " active" : ""),
+                   onclick: () => go("cat/" + c.id) },
+       el("span", { class: "name" }, c.name), el("small", {}, c.available ? "" : "phase " + c.phase))));
+  if (!state.runs.length) return $("runs").replaceChildren(el("div", { class: "empty" }, "No scans yet."));
+  $("runs").replaceChildren(...state.runs.slice(0, 40).map((r) => {
+    const cat = state.cats.find((c) => c.id === r.category);
+    const label = r.targets.length === 1 ? r.targets[0] : `${r.targets[0]} +${r.targets.length - 1}`;
+    const badge = r.status === "done" ? sevBadge(r.worst) :
+      el("span", { class: "sev " + (r.status === "failed" ? "high" : "info") }, r.status === "running" ? `${r.progress}/${r.total}` : r.status);
+    return el("button", { class: "navitem runitem" + (route[0] === "run" && route[1] === r.id ? " active" : ""), onclick: () => go("run/" + r.id) },
+      el("span", { class: "name" }, label, el("span", { class: "sub" }, `${cat ? cat.name : r.category} · ${when(r.started)}`)), badge);
+  }));
+}
+
+function renderStatus() {
+  const s = state.status, p = $("status");
+  if (!s) return;
+  if (s.mode === "local") { p.className = "pill ok"; p.textContent = "✓ " + s.openssl.version.split(" (")[0]; }
+  else if (s.mode === "docker") { p.className = "pill warn"; p.textContent = "Docker fallback · local OpenSSL has no ML-KEM"; p.title = "Scans run in alpine:3.22 with OpenSSL 3.5"; }
+  else { p.className = "pill bad"; p.textContent = "Needs OpenSSL 3.5+ or Docker"; }
+}
+
+// ---------- category view
+function rulesFor(cat) { return state.rules.filter((r) => r.phase === cat.phase); }
+
+function ruleList(rules) {
+  const order = (r) => SEV.indexOf(r.severity);
+  return el("div", {}, ...[...rules].sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id)).map((r) =>
+    el("details", { class: "rule" },
+      el("summary", {}, sevBadge(r.severity), el("span", { class: "mono" }, r.id), el("span", {}, r.title),
+         r.profile === "cnsa2" ? el("span", { class: "pill" }, "CNSA 2.0 profile") : null),
+      el("div", { class: "body" }, el("p", {}, el("b", {}, "Detects: "), r.detect), el("p", {}, el("b", {}, "Why: "), r.why),
+         el("p", {}, el("b", {}, "Fix: "), r.fix)))));
+}
+
+function renderCategory(id) {
+  const cat = state.cats.find((c) => c.id === id) || state.cats[0];
+  const rules = rulesFor(cat);
+  const main = [el("h2", {}, cat.name), el("p", { class: "lead" }, cat.summary)];
+  if (!cat.available) {
+    main.push(el("div", { class: "coming" }, el("b", {}, `Coming in phase ${cat.phase}. `),
+      `The ${rules.length} checks below are already defined; scanning for them isn't built yet.`));
+    main.push(el("div", { class: "card" }, el("h3", {}, `What it will check (${rules.length})`), ruleList(rules)));
+    return $("main").replaceChildren(...main);
+  }
+  const pre = state.prefill && state.prefill.category === cat.id ? state.prefill : null;
+  state.prefill = null;
+  const targets = el("textarea", { id: "targets", placeholder: cat.placeholder, spellcheck: "false",
+                                   rows: Math.max(5, (cat.placeholder || "").split("\n").length + 1) });
+  targets.value = pre ? pre.targets.join("\n") : "";
+  const o = (pre && pre.options) || {};
+  const f = {
+    profile: el("select", {}, el("option", { value: "default" }, "Default"), el("option", { value: "cnsa2" }, "CNSA 2.0 (stricter)")),
+    cafile: el("input", { type: "text", placeholder: "/path/to/private-root.pem", value: o.cafile || "" }),
+    servername: el("input", { type: "text", placeholder: "only when scanning an IP", value: o.servername || "" }),
+    timeout: el("input", { type: "number", min: 2, max: 60, value: o.timeout || 15 }),
+    expiry_days: el("input", { type: "number", min: 1, max: 365, value: o.expiry_days || 30 }),
+    resolver: el("input", { type: "text", placeholder: "default: this machine's resolver", value: o.resolver || "" }),
+    dnssec: el("input", { type: "checkbox", checked: !!o.dnssec }),
+    keystore_pass: el("input", { type: "password", autocomplete: "off", placeholder: "optional" }),
+  };
+  f.profile.value = o.profile || "default";
+  const msg = el("p", { class: "err", hidden: true });
+  const start = el("button", { class: "btn primary", onclick: async () => {
+    msg.hidden = true; start.disabled = true;
+    try {
+      const opts = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.type === "checkbox" ? v.checked : v.value]));
+      const r = await api("/api/scan", { method: "POST", body: JSON.stringify({ category: cat.id, targets: targets.value, options: opts }) });
+      await refreshRuns(); go("run/" + r.meta.id);
+    } catch (e) { msg.textContent = e.message; msg.hidden = false; start.disabled = false; }
+  } }, "Start scan");
+  if (state.status && state.status.mode === "unavailable") start.disabled = true;
+  main.push(el("div", { class: "card" },
+    el("label", { for: "targets" }, cat.id === "tls" ? "Targets, one per line: host, host:port, [IPv6]:port or https:// URL"
+                                                     : "Targets, one per line, in any of the forms shown"), targets,
+    el("p", { class: "hint" }, {
+      files: "Read-only: files are read on this machine, never changed or sent anywhere. Key types come from public parts and certificates; private keys are never decrypted or stored. Folders you can't read are listed in the results.",
+      code: "Read-only and local: nothing is run, built or uploaded. Folders like node_modules, vendor and build are skipped. "
+        + "Silence a line with a comment containing pq-scan: ignore, or list paths in a .pqscanignore file at the root.",
+      cloud: "Read-only: only list and describe calls, through the aws, az or gcloud login you already have. Secret values are never read; "
+        + "key material in secret managers is recognised by name and content type. HSM tokens are listed without logging in. Signatures are inventoried, not verified.",
+      ssh: "SSH servers are read from their first message, before any login. ssh-local: reads this machine's key files for type, size and passphrase only.",
+    }[cat.id] || "Each TLS target gets about 20 ordinary connections, a few with deliberately old settings; token and DNSSEC checks are a few requests each. Scan your own systems freely; for an employer's or client's systems, check you're allowed first."),
+    el("details", { style: "margin-top:12px" }, el("summary", {}, "Options"),
+      el("div", { class: "grid", style: "margin-top:10px" },
+        el("div", {}, el("label", {}, "Profile"), f.profile), el("div", {}, el("label", {}, "Private CA file (PEM)"), f.cafile),
+        el("div", {}, el("label", {}, "SNI / server name"), f.servername), el("div", {}, el("label", {}, "Timeout per handshake (s)"), f.timeout),
+        el("div", {}, el("label", {}, "Warn when expiring within (days)"), f.expiry_days),
+        el("div", {}, el("label", {}, "DNS resolver for DNSSEC checks"), f.resolver),
+        cat.id === "files" ? el("div", {}, el("label", {}, "Keystore password (PKCS#12)"), f.keystore_pass) : null),
+      cat.id === "files" ? el("p", { class: "hint" }, "The password is handed to this scan only and never saved. Without one, "
+        + "keystores are tried with an empty password and the usual defaults (changeit, changeme, password); "
+        + "Java keystores (JKS) need no password to inventory.") : null,
+      el("label", { class: "row", style: "margin-top:12px;color:var(--text);font-size:13px;gap:8px" }, f.dnssec,
+        "Also check DNSSEC for the zone of every host")),
+    el("div", { class: "row", style: "margin-top:14px" }, start), msg));
+  main.push(el("div", { class: "card" }, el("details", {}, el("summary", {}, `What this checks (${rules.length} rules)`),
+    el("div", { style: "margin-top:8px" }, ruleList(rules)))));
+  $("main").replaceChildren(...main);
+  targets.focus();
+}
+
+// ---------- run view
+function verdictCard(k, v, safe, notScanned) {
+  const cls = notScanned ? "" : safe === true ? " good" : safe === false ? (k === "Key exchange" ? " badv" : " warn") : "";
+  const icon = notScanned ? "" : safe === true ? "✓ " : safe === false ? "✗ " : "";
+  return el("div", { class: "verdict" + cls }, el("div", { class: "k" }, k), el("div", { class: "v" }, icon + v));
+}
+
+function findingCard(f) {
+  return el("div", { class: "finding " + sevClass(f.severity) },
+    el("div", { class: "t" }, sevBadge(f.severity), el("span", {}, f.title), el("span", { class: "id" }, f.id)),
+    el("dl", {},
+      f.detail ? [el("dt", {}, "Seen"), el("dd", { class: "mono" }, f.detail)] : null,
+      ["high", "medium", "low"].includes(f.severity) ? [el("dt", {}, "Why"), el("dd", {}, f.why), el("dt", {}, "Fix"), el("dd", {}, f.fix)] : null));
+}
+
+function probesTable(probes) {
+  const names = Object.keys(probes);
+  const rank = (n) => (n === "default" ? 0 : n === "classical_only" ? 1 : n.startsWith("group:") ? 2 : 3);
+  names.sort((a, b) => rank(a) - rank(b));
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Handshake", "Result", "Protocol", "Key exchange", "Cipher", "Note"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...names.map((n) => {
+      const p = probes[n];
+      const label = n.startsWith("group:") ? "PQ group " + n.slice(6) + " only" : PROBE_LABEL[n] || n;
+      const res = p.ok ? el("span", { class: "ok" }, "✓ accepted") : p.error === "client-unsupported" ? el("span", { class: "no" }, "– not testable") : el("span", { class: "no" }, "✗ refused");
+      const note = [p.hrr ? "HelloRetryRequest" : "", p.temp_key_bits ? p.temp_key_bits + "-bit" : "", !p.ok && p.alert ? p.alert : "", p.ok && p.verify && p.verify !== "OK" ? p.verify : ""].filter(Boolean).join(" · ");
+      return el("tr", {}, el("td", {}, label), el("td", {}, res), el("td", {}, p.protocol && p.ok ? p.protocol : ""),
+        el("td", { class: "mono" }, p.ok ? p.group || "" : ""), el("td", { class: "mono" }, p.cipher || ""), el("td", {}, note));
+    })));
+}
+
+function keyLabel(c) {
+  if (!c) return "";
+  if (c.key_alg === "id-ecPublicKey") return "ECDSA " + (c.curve || "");
+  if ((c.key_alg || "").toLowerCase().startsWith("rsa")) return "RSA " + (c.key_bits || "");
+  return c.key_alg;
+}
+const cn = (dn) => { const m = /(?:^|,\s*)CN=([^,]+)/.exec(dn || ""); return m ? m[1] : dn; };
+
+function certTable(scan) {
+  const certs = (scan.probes.default && scan.probes.default.certs) || [];
+  const rows = certs.map((c, i) => el("tr", {},
+    el("td", {}, i === 0 ? "Leaf" : "Intermediate " + i), el("td", { title: c.subject }, cn(c.subject)), el("td", {}, keyLabel(c)),
+    el("td", { class: "mono" }, c.sig_alg), el("td", { title: "issued by " + c.issuer }, cn(c.issuer)), el("td", {}, c.not_after), el("td", {}, c.der_bytes.toLocaleString())));
+  if (scan.anchor) rows.push(el("tr", {}, el("td", {}, "Root (trust store)"), el("td", { title: scan.anchor.subject }, cn(scan.anchor.subject)),
+    el("td", {}, keyLabel(scan.anchor)), el("td", { class: "no" }, "not sent"), el("td", {}, "self"), el("td", {}, scan.anchor.not_after), el("td", { class: "no" }, "—")));
+  if (!rows.length) return el("div", { class: "empty" }, "No certificates received.");
+  const main = el("table", {}, el("thead", {}, el("tr", {}, ...["Position", "Subject", "Key", "Signed with", "Issuer", "Expires", "Bytes"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows));
+  const leaf = certs[0];
+  const others = Object.entries(SIG_PROBE_LABEL).map(([n, who]) => [who, scan.probes[n]])
+    .filter(([, p]) => p && p.ok && p.certs && p.certs.length && leaf && (p.certs[0].subject !== leaf.subject || keyLabel(p.certs[0]) !== keyLabel(leaf)))
+    .map(([who, p]) => el("tr", {}, el("td", {}, who), el("td", {}, cn(p.certs[0].subject)), el("td", {}, keyLabel(p.certs[0])), el("td", { class: "mono" }, p.certs[0].sig_alg), el("td", {}, p.certs[0].not_after)));
+  const d = scan.probes.default || {};
+  return el("div", {}, main,
+    others.length ? [el("h3", { style: "margin:16px 0 6px" }, "Other certificates this server sends"),
+      el("table", {}, el("thead", {}, el("tr", {}, ...["Sent to", "Subject", "Key", "Signed with", "Expires"].map((h) => el("th", {}, h)))), el("tbody", {}, ...others))] : null,
+    d.client_cert_requested ? el("p", { class: "hint", style: "margin-top:12px" },
+      `Client certificate ${d.client_cert_required ? "required" : "requested (optional)"}. Acceptable CAs: ${(d.client_ca_names || []).join(", ") || "none listed"}`) : null);
+}
+
+function keysTable(scan) {
+  const info = [scan.issuer ? ["Issuer", scan.issuer] : null, scan.jwks_uri ? ["JWKS", scan.jwks_uri] : null,
+    scan.token_algs && scan.token_algs.length ? ["ID token algorithms", scan.token_algs.join(", ")] : null].filter(Boolean);
+  return el("div", {},
+    info.length ? el("table", { style: "margin-bottom:10px" }, el("tbody", {}, ...info.map(([k, v]) => el("tr", {}, el("td", { class: "no", style: "width:170px" }, k), el("td", { class: "mono" }, v))))) : null,
+    el("table", {}, el("thead", {}, el("tr", {}, ...["Key ID", "Type", "Key", "Algorithm", "Use", "Quantum-safe"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...scan.keys.map((k) => el("tr", {}, el("td", { class: "mono" }, k.kid || "—"), el("td", {}, k.kty), el("td", {}, k.label),
+        el("td", {}, k.alg || "—"), el("td", {}, k.use || "—"),
+        el("td", {}, k.category === "post-quantum" ? el("span", { class: "ok" }, "✓ yes") : el("span", { class: "bad" }, "✗ no")))))));
+}
+
+function dnsTable(scan) {
+  const rows = scan.keys.map((k) => el("tr", {}, el("td", {}, "DNSKEY"), el("td", {}, k.role), el("td", {}, `${k.alg_name} (${k.algorithm})`), el("td", {}, k.flags)));
+  for (const a of scan.ds_algorithms) rows.push(el("tr", {}, el("td", {}, "DS (in parent)"), el("td", {}, "—"), el("td", {}, String(a)), el("td", {}, "—")));
+  return el("div", {}, el("p", { class: "hint", style: "margin:4px 0 10px" }, `Zone ${scan.zone} · asked ${scan.resolver}`),
+    rows.length ? el("table", {}, el("thead", {}, el("tr", {}, ...["Record", "Role", "Algorithm", "Flags"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows))
+                : el("div", { class: "empty" }, "No DNSSEC records."));
+}
+
+const SSH_PQ = /mlkem|sntrup/;
+function algList(names, mark) {
+  const parts = [];
+  names.forEach((n, i) => {
+    parts.push(el("span", { class: mark(n) || "", style: "white-space:nowrap" }, n + (i < names.length - 1 ? "," : "")));
+    if (i < names.length - 1) parts.push(" ");                       // a place to wrap
+  });
+  return el("div", { class: "mono", style: "line-height:1.7;overflow-wrap:anywhere" }, ...parts);
+}
+
+function sshServerTable(scan) {
+  const kv = (k, v) => el("tr", {}, el("td", { class: "no", style: "width:170px;vertical-align:top" }, k), el("td", {}, v));
+  const pq = (n) => SSH_PQ.test(n) ? "ok" : "";
+  return el("div", {},
+    el("table", {}, el("tbody", {},
+      kv("Server software", el("span", { class: "mono" }, scan.banner || "—")),
+      kv("Key exchange (server's order)", algList(scan.kex, pq)),
+      kv("Host key algorithms", algList(scan.host_key_algs, (n) => /^ssh-(dss|rsa)$/.test(n) ? "bad" : "")),
+      kv("Ciphers", algList(scan.ciphers, (n) => /cbc|3des|arcfour|blowfish/.test(n) ? "bad" : "")),
+      kv("MACs", algList(scan.macs, (n) => /md5|-96/.test(n) ? "bad" : "")))),
+    scan.host_keys.length ? [el("h3", { style: "margin:16px 0 6px" }, "Host keys"),
+      el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Type"), el("th", {}, "Key"))),
+        el("tbody", {}, ...scan.host_keys.map((k) => el("tr", {}, el("td", { class: "mono" }, k.type), el("td", {}, k.label)))))]
+      : el("p", { class: "hint" }, "Host key sizes not fetched (ssh-keyscan not installed)."));
+}
+
+function sshLocalTable(scan) {
+  const yesno = (b) => b === true ? el("span", { class: "ok" }, "yes") : b === false ? el("span", { class: "bad" }, "no") : "—";
+  return el("div", {},
+    el("p", { class: "hint", style: "margin:4px 0 10px" }, `${scan.path} · ${scan.client_version || "ssh client not found"}`),
+    scan.keys.length ? el("table", {}, el("thead", {}, el("tr", {}, ...["File", "Role", "Key", "Passphrase", "Comment"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...scan.keys.map((k) => el("tr", {}, el("td", { class: "mono" }, k.source), el("td", {}, k.role === "authorized" ? "may log in here" : k.private ? "private key" : "public key"),
+        el("td", {}, k.label), el("td", {}, k.private ? yesno(k.encrypted) : "—"), el("td", {}, k.comment || "—")))))
+      : el("div", { class: "empty" }, "No SSH keys found."),
+    scan.effective_kex.length ? [el("h3", { style: "margin:16px 0 6px" }, "Key exchange the ssh client offers (ssh -G)"), algList(scan.effective_kex, (n) => SSH_PQ.test(n) ? "ok" : "")] : null,
+    scan.settings.length ? [el("h3", { style: "margin:16px 0 6px" }, "Algorithm settings in config files"),
+      el("table", {}, el("tbody", {}, ...scan.settings.map((c) => el("tr", {}, el("td", { class: "mono" }, `${c.file}:${c.line}`), el("td", {}, c.key), el("td", { class: "mono" }, c.value)))))] : null,
+    el("p", { class: "hint", style: "margin-top:12px" }, `Files read: ${scan.files_read.length}. Only key types, sizes and whether a passphrase is set are read; private key material is never stored.`));
+}
+
+const INVENTORY = ["files", "truststores", "gpg", "k8s", "image"];
+const RULE_ORDER = ["CODE-004", "CODE-003", "CFG-002", "CODE-002", "CFG-001", "CFG-003", "CFG-004", "CFG-005", "CODE-001", "CODE-006", "CODE-005"];
+
+function hitsTable(scan, findings) {
+  const sev = Object.fromEntries(findings.map((f) => [f.id, f.severity]));
+  const hits = [...scan.hits].sort((a, b) => RULE_ORDER.indexOf(a.rule) - RULE_ORDER.indexOf(b.rule) || a.test - b.test || a.path.localeCompare(b.path) || a.line - b.line);
+  return el("div", {},
+    hits.length ? el("table", {}, el("thead", {}, el("tr", {}, ...["", "Rule", "Where", "What", "Code"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...hits.slice(0, 1000).map((h) => el("tr", {},
+        el("td", {}, sevBadge(sev[h.rule] || "info")), el("td", { class: "mono", style: "white-space:nowrap" }, h.rule),
+        el("td", { class: "mono", style: "overflow-wrap:anywhere" }, h.line ? `${h.path}:${h.line}` : h.path, h.test ? el("span", { class: "hint" }, " test") : null),
+        el("td", {}, h.what), el("td", { class: "mono", style: "overflow-wrap:anywhere;font-size:12px" }, h.snippet || "—")))))
+      : el("div", { class: "empty" }, "Nothing found."),
+    hits.length > 1000 ? el("p", { class: "hint" }, `Showing 1000 of ${hits.length}. Download JSON for all.`) : null,
+    el("p", { class: "hint", style: "margin-top:10px" }, `Files looked at: ${scan.files_seen}, read: ${scan.files_read}. `
+      + `Languages: ${Object.entries(scan.languages).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}. Git history: ${scan.git_history || "not checked"}.`
+      + (scan.skipped_dirs.length ? ` Skipped: ${scan.skipped_dirs.slice(0, 8).join(", ")}${scan.skipped_dirs.length > 8 ? " …" : ""}.` : "")));
+}
+
+function depsTable(scan) {
+  const label = { "no-pq": ["no post-quantum", "bad"], "pq-api": ["PQ APIs, not default", "warn"], "pq-default": ["post-quantum by default", "ok"], "pq-lib": ["post-quantum library", "ok"], unknown: ["unknown", ""] };
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Where", "Runtime or library", "Version", "Status", "Why"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...scan.deps.map((d) => el("tr", {}, el("td", { class: "mono", style: "overflow-wrap:anywhere" }, `${d.path}:${d.line}`), el("td", {}, d.name),
+      el("td", {}, d.version || "—"), el("td", {}, el("span", { class: (label[d.status] || ["", ""])[1] }, (label[d.status] || [d.status])[0])), el("td", { class: "hint" }, d.note)))));
+}
+
+function itemsTable(scan) {
+  const shown = scan.items.filter((i) => !i.public_root);
+  const roots = scan.items.length - shown.length;
+  const flag = (t, cls) => el("span", { class: "sev " + cls, style: "margin-right:4px" }, t);
+  const flags = (i) => [
+    i.category === "post-quantum" || i.category === "hybrid" ? flag("PQ", "pass") : null,
+    i.what.includes("private") && i.encrypted === false && i.container !== "k8s" ? flag("no passphrase", "medium") : null,
+    i.open_perms ? flag("readable by all", "medium") : null,
+    i.expired ? flag("expired", "low") : null,
+    i.is_ca && !i.expired ? flag(i.self_signed ? "root CA" : "CA", "info") : null];
+  const libs = (scan.libraries || []).map((l) => el("li", { class: "mono" }, l));
+  return el("div", {},
+    libs.length ? [el("h3", { style: "margin:4px 0 6px" }, "Crypto libraries in the image"), el("ul", {}, ...libs)] : null,
+    shown.length ? el("table", {}, el("thead", {}, el("tr", {}, ...["Where", "What", "Key", "Subject", "Expires", ""].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...shown.slice(0, 500).map((i) => el("tr", {}, el("td", { class: "mono", style: "overflow-wrap:anywhere" }, i.path),
+        el("td", {}, i.what), el("td", {}, i.label), el("td", {}, i.subject ? cn(i.subject) : "—"), el("td", {}, i.not_after || "—"),
+        el("td", {}, ...flags(i), i.note ? el("span", { class: "hint" }, i.note) : null)))))
+      : el("div", { class: "empty" }, "No keys or certificates of your own found."),
+    shown.length > 500 ? el("p", { class: "hint" }, `Showing 500 of ${shown.length}. Download JSON for all.`) : null,
+    roots ? el("p", { class: "hint", style: "margin-top:10px" }, `${roots} copies of public roots (the same certificates as in a trust store) are left out of this list.`) : null,
+    el("p", { class: "hint" }, `Files looked at: ${scan.files_seen}, read: ${scan.files_read}.` + (scan.notes.length ? " " + scan.notes.join(" ") : "")));
+}
+
+function storesTable(scan) {
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Trust store", "Roots", "By key", "Post-quantum", "Expiring"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...scan.stores.map((s) => el("tr", {}, el("td", {}, el("div", { class: "mono", style: "overflow-wrap:anywhere" }, s.path), s.note ? el("div", { class: "hint" }, s.note) : null),
+      el("td", {}, String(s.count)), el("td", {}, Object.entries(s.by_key).map(([k, n]) => `${k} ×${n}`).join(", ") || "—"),
+      el("td", {}, s.post_quantum ? el("span", { class: "ok" }, String(s.post_quantum)) : el("span", { class: "bad" }, "0")),
+      el("td", {}, s.earliest ? `${s.earliest} to ${s.latest}` : "—")))));
+}
+
+function keystoresTable(scan) {
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Keystore", "Format", "Entries", "Private keys", "Protection", "Notes"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...scan.keystores.map((k) => el("tr", {}, el("td", { class: "mono", style: "overflow-wrap:anywhere" }, k.path), el("td", {}, k.format.toUpperCase()),
+      el("td", {}, String(k.entries)), el("td", {}, String(k.private_keys)),
+      el("td", {}, k.protection || "—", k.legacy ? el("span", { class: "sev medium", style: "margin-left:6px" }, "legacy") : null),
+      el("td", {}, k.error ? el("span", { class: "bad" }, k.error) : k.default_password ? el("span", { class: "bad" }, `opens with ${JSON.stringify(k.default_password)}`) : "—")))));
+}
+
+const CLOUD = ["aws", "azure", "gcp"];
+const catBadge = (c) => c === "post-quantum" || c === "hybrid" ? el("span", { class: "ok" }, "✓ post-quantum")
+  : c === "classical" ? el("span", { class: "bad" }, "✗ classical") : el("span", { class: "muted" }, "unknown");
+const SIGNING = ["signing", "saml", "pkcs11"];
+
+function cloudTable(scan) {
+  const rows = scan.items;
+  if (!rows.length) return el("div", { class: "empty" }, "Nothing found." + (scan.off.length ? " Some services are off: see the findings." : ""));
+  const stateOf = (i) => i.kind === "tls-policy"
+    ? (i.pq_policy ? el("span", { class: "ok" }, "✓ post-quantum") : i.legacy_tls ? el("span", { class: "bad" }, "allows TLS 1.0/1.1") : i.pq_policy === false ? el("span", { class: "warn" }, "no ML-KEM") : "—")
+    : i.kind === "secret" ? el("span", { class: "warn" }, "check") : catBadge(i.category);
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Service", "Where", "Name", "Type", "Algorithm or policy", "State", "Notes"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...rows.map((i) => el("tr", {}, el("td", {}, i.service), el("td", { class: "mono", style: "overflow-wrap:anywhere" }, i.where),
+      el("td", { class: "mono", style: "overflow-wrap:anywhere" }, i.name), el("td", {}, i.kind), el("td", {}, i.label), el("td", {}, stateOf(i)),
+      el("td", { class: "muted" }, [i.usage, i.not_after && `until ${i.not_after}`, i.in_use === true ? "in use" : i.in_use === false ? "not in use" : "", i.note].filter(Boolean).join(" · ") || "—")))));
+}
+
+function signersTable(scan) {
+  if (!scan.signers.length) return el("div", { class: "empty" }, "No signatures or signing keys found.");
+  const purpose = { code: "code", container: "containers", package: "packages", document: "documents", email: "email", timestamp: "timestamps", saml: "SAML" };
+  return el("table", {}, el("thead", {}, el("tr", {}, ...["Where", "Kind", "Signs", "Key", "", "Signer", "Until", "Notes"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...scan.signers.map((s) => el("tr", {}, el("td", { class: "mono", style: "overflow-wrap:anywhere" }, s.path),
+      el("td", {}, s.artifact), el("td", {}, purpose[s.purpose] || s.purpose), el("td", {}, s.label), el("td", {}, catBadge(s.category)),
+      el("td", { style: "overflow-wrap:anywhere", title: s.subject }, (/(?:^|,\s*)CN=([^,]+)/.exec(s.subject || "") || [])[1] || s.subject || "—"),
+      el("td", {}, s.not_after ? el("span", { class: s.expired && !["jar", "apk", "pe", "pdf", "smime", "cms", "sigstore"].includes(s.artifact) ? "bad" : "" }, s.not_after) : "—"),
+      el("td", { class: "muted" }, s.note || "—")))));
+}
+
+function targetDetail(r, base, tab) {
+  const v = r.verdict, ns = !!r.error, kind = r.kind || "tls";
+  const box = [el("h3", { style: "font-size:16px;margin:18px 0 10px" }, r.target)];
+  const idLabel = { tls: "Identity (certificates)", ssh: "Host keys", "ssh-local": "Keys", code: "Public-key crypto in the code",
+                    aws: "Keys and certificates", azure: "Keys and certificates", gcp: "Keys and certificates" }[kind];
+  const kexLabel = { "ssh-local": "Key exchange (this machine's ssh client)", code: "Runtimes and libraries",
+                     aws: "Load balancer TLS policies", azure: "Load balancer TLS policies", gcp: "Load balancer TLS policies" }[kind] || "Key exchange";
+  if (idLabel) box.push(el("div", { class: "verdicts" }, verdictCard(kexLabel, v.kex, v.kex_safe, ns), verdictCard(idLabel, v.identity, v.identity_safe, ns)));
+  else box.push(el("div", { class: "verdicts", style: "grid-template-columns:1fr" }, verdictCard(kind === "dns" ? "DNSSEC keys" : INVENTORY.includes(kind) || kind === "pkcs11" ? "Keys and certificates" : SIGNING.includes(kind) ? "Signers" : "Token signing keys", v.identity, v.identity_safe, ns)));
+  const tabs = [["Findings", () => el("div", {}, ...(r.findings.length ? r.findings.map(findingCard) : [el("div", { class: "empty" }, "No findings.")]))]];
+  if (r.scan && !ns && kind === "tls") {
+    tabs.push(["Handshakes", () => el("div", { class: "card", style: "padding:6px 10px" }, probesTable(r.scan.probes))]);
+    tabs.push(["Certificates", () => el("div", { class: "card", style: "padding:6px 10px" }, certTable(r.scan))]);
+  }
+  if (r.scan && !ns && (kind === "jwks" || kind === "oidc")) tabs.push(["Keys", () => el("div", { class: "card", style: "padding:6px 10px" }, keysTable(r.scan))]);
+  if (r.scan && !ns && kind === "ssh") tabs.push(["Algorithms", () => el("div", { class: "card", style: "padding:6px 10px" }, sshServerTable(r.scan))]);
+  if (r.scan && !ns && kind === "ssh-local") tabs.push(["Keys and config", () => el("div", { class: "card", style: "padding:6px 10px" }, sshLocalTable(r.scan))]);
+  if (r.scan && !ns && kind === "code") {
+    tabs.push(["Hits", () => el("div", { class: "card", style: "padding:6px 10px" }, hitsTable(r.scan, r.findings))]);
+    if (r.scan.deps.length) tabs.push(["Dependencies", () => el("div", { class: "card", style: "padding:6px 10px" }, depsTable(r.scan))]);
+  }
+  if (r.scan && !ns && INVENTORY.includes(kind)) {
+    if (r.scan.items.length || (r.scan.libraries || []).length || !r.scan.stores.length) tabs.push(["Items", () => el("div", { class: "card", style: "padding:6px 10px" }, itemsTable(r.scan))]);
+    if (r.scan.stores.length) tabs.push(["Trust stores", () => el("div", { class: "card", style: "padding:6px 10px" }, storesTable(r.scan))]);
+    if (r.scan.keystores.length) tabs.push(["Keystores", () => el("div", { class: "card", style: "padding:6px 10px" }, keystoresTable(r.scan))]);
+  }
+  if (r.scan && !ns && (CLOUD.includes(kind) || kind === "pkcs11")) tabs.push([kind === "pkcs11" ? "Token objects" : "Resources", () => el("div", { class: "card", style: "padding:6px 10px" }, cloudTable(r.scan))]);
+  if (r.scan && !ns && (kind === "signing" || kind === "saml")) tabs.push(["Signers", () => el("div", { class: "card", style: "padding:6px 10px" }, signersTable(r.scan))]);
+  if (r.scan && !ns && kind === "dns") tabs.push(["Records", () => el("div", { class: "card", style: "padding:6px 10px" }, dnsTable(r.scan))]);
+  const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const cur = Math.max(0, tabs.findIndex(([name]) => slug(name) === tab));
+  const bar = el("div", { class: "tabs" }, ...tabs.map(([name], i) =>
+    el("button", { class: "tab" + (i === cur ? " active" : ""), onclick: () => go(`${base}/${slug(name)}`) },
+       name + (i === 0 ? ` (${r.findings.length})` : ""))));
+  box.push(bar, tabs[cur][1]());
+  return el("div", {}, ...box);
+}
+
+async function renderRun(id, sel, tab) {
+  let data;
+  try { data = await api("/api/runs/" + id); } catch (e) { return $("main").replaceChildren(el("p", { class: "err" }, e.message)); }
+  const { meta: m, result: res, log } = data;
+  if (!location.hash.startsWith(`#/run/${id}`)) return;   // navigated away meanwhile
+  const cat = state.cats.find((c) => c.id === m.category);
+  const out = [el("h2", {}, (cat ? cat.name : m.category) + " scan"),
+    el("p", { class: "lead" }, `${when(m.started)} · ${res ? res.results.length : m.total} target(s) · profile ${m.options.profile}` + (m.finished ? ` · finished ${when(m.finished)}` : ""))];
+  const actions = el("div", { class: "row", style: "margin-bottom:14px" });
+  if (res) for (const [fmt, label] of [["markdown", "Markdown"], ["json", "JSON"], ["text", "Text"], ["cbom", "CBOM"]])
+    actions.append(el("a", { class: "btn", href: `/api/runs/${id}/download?format=${fmt}` }, "Download " + label));
+  actions.append(el("button", { class: "btn", onclick: () => { state.prefill = { category: m.category, targets: m.targets, options: m.options }; go("cat/" + m.category); } }, "Scan again"));
+  if (m.status === "done" || m.status === "failed") actions.append(el("button", { class: "btn danger", onclick: async () => {
+    if (!confirm("Delete this run?")) return;
+    await api("/api/runs/" + id, { method: "DELETE" }); await refreshRuns(); go("cat/" + m.category);
+  } }, "Delete"));
+  out.push(actions);
+
+  if (m.status === "queued" || m.status === "running") {
+    const pct = m.total ? Math.round((100 * m.progress) / m.total) : 0;
+    out.push(el("div", { class: "card" }, el("b", {}, m.status === "queued" ? "Waiting for a free slot…" : `Scanning ${m.progress} of ${m.total}…`),
+      el("div", { class: "progress" }, el("div", { style: `width:${Math.max(pct, 4)}%` })),
+      el("p", { class: "hint" }, "Each target takes a few seconds. The first scan in Docker mode also installs OpenSSL 3.5 in the container.")));
+  }
+  if (m.status === "failed") out.push(el("div", { class: "card" }, el("p", { class: "err" }, "Scan failed: " + (m.error || "unknown error"))));
+  if (res) {
+    const s = res.summary;
+    out.push(el("div", { class: "chips" }, ...SEV.map((k) => el("div", { class: "chip" }, el("b", { class: sevClass(k) === "pass" ? "ok" : "" }, s[k]), sevBadge(k), " ", SEV_LABEL[k]))));
+    const rows = res.results.map((r, i) => el("tr", { class: "click" + (String(i) === String(sel) ? " sel" : ""), onclick: () => go(`run/${id}/${i}`) },
+      el("td", {}, r.target), el("td", {}, r.error ? "not scanned (" + r.error + ")" : ["tls", "ssh", "ssh-local", "code"].includes(r.kind || "tls") ? r.verdict.kex : "—"),
+      el("td", {}, r.error ? "" : r.verdict.identity), el("td", {}, sevBadge(r.verdict.worst))));
+    out.push(el("div", { class: "card", style: "padding:6px 10px" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["Target", "Key exchange", "Identity", "Worst"].map((h) => el("th", {}, h)))), el("tbody", {}, ...rows))));
+    const pick = sel != null ? res.results[+sel] : res.results.length === 1 ? res.results[0] : null;
+    const idx = sel != null ? +sel : 0;
+    out.push(pick ? targetDetail(pick, `run/${id}/${idx}`, tab) : el("p", { class: "hint" }, "Select a target to see its findings, handshakes and certificates."));
+  }
+  if (log && (m.status !== "done" || !res)) out.push(el("details", { class: "card" }, el("summary", {}, "Scanner output"), el("pre", { class: "log" }, log)));
+  $("main").replaceChildren(...out);
+
+  clearTimeout(state.poll);
+  if (m.status === "queued" || m.status === "running") state.poll = setTimeout(() => { refreshRuns(); renderRun(id, sel, tab); }, 1200);
+}
+
+// ---------- routing
+function go(path) { location.hash = "#/" + path; }
+function route() {
+  clearTimeout(state.poll);
+  const [kind, a, b, c] = location.hash.slice(2).split("/");
+  renderNav();
+  if (kind === "run" && a) return renderRun(a, b, c);
+  renderCategory(kind === "cat" ? a : "tls");
+}
+async function refreshRuns() { state.runs = (await api("/api/runs")).runs; renderNav(); }
+
+(async function init() {
+  const [cats, status] = await Promise.all([api("/api/categories"), api("/api/status")]);
+  state.cats = cats.categories; state.rules = cats.rules; state.status = status;
+  renderStatus();
+  await refreshRuns();
+  window.addEventListener("hashchange", route);
+  route();
+})().catch((e) => $("main").replaceChildren(el("p", { class: "err" }, "Couldn't load: " + e.message)));
+</script>
+</body>
+</html>

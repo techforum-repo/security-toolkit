@@ -1,0 +1,72 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=localhost
+   i:CN=Lab RSA Root
+   a:PKEY: RSA, 1024 (bit); sigalg: sha1WithRSAEncryption
+   v:NotBefore: Dec  9 14:01:50 2026 GMT; NotAfter: Mar  9 14:01:50 2027 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIICdzCCAV+gAwIBAgIUf+438+LIEp+VZC8OtWvKpbFzSiIwDQYJKoZIhvcNAQEF
+BQAwFzEVMBMGA1UEAwwMTGFiIFJTQSBSb290MB4XDTI2MTIwOTE0MDE1MFoXDTI3
+MDMwOTE0MDE1MFowFDESMBAGA1UEAwwJbG9jYWxob3N0MIGfMA0GCSqGSIb3DQEB
+AQUAA4GNADCBiQKBgQC7yPUW3GrgGHyYo9IwUxSGNS6FELOckdYfTi5CWk3Pj68r
+VTzwD5M+KSmGldhOctzPCv/zvCoYVw4ItrJZL+WWUGRriH1AupVBXwy/LXeZzfcf
+00IUw13ouVVE/NGhX90AM/P6x4r+AtMoRi7vbPi6AQOLoDlrLL4+cPAxfT62QQID
+AQABo0IwQDAdBgNVHQ4EFgQUl4hVWLAOlaxoMvH3UMIFnbd5WlwwHwYDVR0jBBgw
+FoAUKRJKUwvT6iDAW/1KnHCEjiLICREwDQYJKoZIhvcNAQEFBQADggEBAI2H6bmO
+uirMNMEoHu01xnpoTx2Um63bz75SDpscM6y2XJeRIi+FJ4bwv3ZTUALz0xncoZBJ
+Y62oNDOoa1Pk92g0OWxcR9DEfhe+z7f3GO15btOl/CWRtFsoqyvjuAlhqxkZAl0i
+EUGe7lGUFkEyDFpI8UyYnLvhGyGe4UqY+jBLGYptn3NktTFdFO63CBl9/yxFOuzY
+qlu2xHXb8dRIZIEP/Dqoim1uxt6P7sf/zcN58vsDmZrKuUclvPq9H9uZziKse35W
+QNnUayTSDdLrBLVDA2n8LeOBit2ZwkyB6aWWi9UVee7ET7+A9fJY2p72yw1ZAgvo
+UY6fSrDg+91fvD0=
+-----END CERTIFICATE-----
+subject=CN=localhost
+issuer=CN=Lab RSA Root
+---
+No client certificate CA names sent
+---
+SSL handshake has read 963 bytes and written 365 bytes
+Verification: OK
+---
+New, TLSv1.2, Cipher is AES256-GCM-SHA384
+Protocol: TLSv1.2
+Server public key is 1024 bit
+Secure Renegotiation IS supported
+No ALPN negotiated
+SSL-Session:
+    Protocol  : TLSv1.2
+    Cipher    : AES256-GCM-SHA384
+    Session-ID: 98AA51D46CBCADA36BC7F4D0B7D2729755B6421F08692AA0300C159894F2CB06
+    Session-ID-ctx: 
+    Master-Key: C755204B42681C5F37CEBF10E3E06C58AF4BD70BC708780AB087244C37715EAB9089EA77ECD14868708B6A83631D1441
+    PSK identity: None
+    PSK identity hint: None
+    SRP username: None
+    TLS session ticket lifetime hint: 7200 (seconds)
+    TLS session ticket:
+    0000 - 49 81 8d 74 ca e8 2c ee-e5 98 bb 2f 6e ae 08 d4   I..t..,..../n...
+    0010 - 6a 49 c2 9f ad 78 10 8c-19 27 bd fb d3 94 16 7d   jI...x...'.....}
+    0020 - dc bb d9 b6 2e 7c 90 f4-61 c5 2d c7 51 8e 57 c8   .....|..a.-.Q.W.
+    0030 - b8 65 48 d6 53 0d c1 6b-d9 f3 3a 2d 17 de 88 8c   .eH.S..k..:-....
+    0040 - e1 90 6f 29 e5 7a f5 7f-0a cb 06 ca 5f 21 15 f5   ..o).z......_!..
+    0050 - 1f f8 b1 bf 1e df bd 06-54 e3 f3 e1 5d 75 8a 08   ........T...]u..
+    0060 - 80 30 e8 cc b1 d3 27 67-89 9f f4 73 a1 1c a0 4f   .0....'g...s...O
+    0070 - b4 3a c6 23 12 99 04 a1-95 df c9 cf 11 d5 65 00   .:.#..........e.
+    0080 - e9 d2 52 07 9d e0 93 93-4b 0c d1 9d 5d 7e 5e d8   ..R.....K...]~^.
+    0090 - 92 b4 dd bf 5f f4 bd a2-33 e3 7e 0d e5 29 67 a1   ...._...3.~..)g.
+    00a0 - 5e b9 8c c8 46 4a 46 7d-fa 7c a9 89 b2 2a 9e ee   ^...FJF}.|...*..
+
+    Start Time: 1796824919
+    Timeout   : 7200 (sec)
+    Verify return code: 0 (ok)
+    Extended master secret: yes
+---
+Connecting to ::1
+depth=1 CN=Lab RSA Root
+verify return:1
+depth=0 CN=localhost
+verify return:1
+DONE

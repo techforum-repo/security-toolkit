@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pq-scan"
+dynamic = ["version"]
+description = "Find cryptography a quantum computer could break: TLS, SSH, keys, code, configs, cloud and signing"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+dependencies = []
+keywords = ["post-quantum", "pqc", "tls", "ml-kem", "cbom", "security"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Topic :: Security :: Cryptography",
+  "Environment :: Console",
+]
+
+[project.scripts]
+pq-scan = "pq_scan:main"
+
+[tool.setuptools]
+py-modules = ["pq_scan"]
+packages = ["pqscan"]
+
+[tool.setuptools.package-data]
+pqscan = ["ui_static/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pqscan.__version__" }

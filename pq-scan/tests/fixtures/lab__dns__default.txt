@@ -1,0 +1,2 @@
+281BA82722790000:error:10080002:BIO routines:BIO_lookup_ex:system lib:crypto/bio/bio_addr.c:772:Name does not resolve
+connect:errno=22

@@ -1,0 +1,32 @@
+# Copy to .github/workflows/pq-scan.yml in the repository you want to scan.
+# Put the targets in pq-scan.conf at the repository root, for example:
+#
+#   fail-on = never        # the job fails on new findings only (fail-on-new below)
+#   code:.
+#   www.example.com
+#   ssh://git.example.com
+#
+name: pq-scan
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"        # every Monday: servers and certificates change without a commit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write          # upload to code scanning
+  actions: write                  # keep the last result in the cache
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # git history, to find keys that were committed and removed
+      - uses: YOUR-GITHUB-USER/security-toolkit/pq-scan@pq-scan-v0.7.0
+        with:
+          fail-on-new: high       # fail when a new high finding appears; old ones show in the summary

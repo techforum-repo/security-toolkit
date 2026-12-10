@@ -1,0 +1,41 @@
+# Runs when a tag like pq-scan-v0.7.0 is pushed: container image to GHCR, wheel and sdist on the release.
+name: pq-scan release
+on:
+  push:
+    tags: ["pq-scan-v*"]
+permissions:
+  contents: write
+  packages: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version matches the tag
+        working-directory: pq-scan
+        run: |
+          v=$(python3 -c "import pqscan; print(pqscan.__version__)")
+          [ "pq-scan-v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME but version $v"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Tests
+        working-directory: pq-scan
+        run: python3 -m unittest discover -s tests
+      - name: Wheel and sdist
+        working-directory: pq-scan
+        run: python3 -m pip install build && python3 -m build
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image
+        working-directory: pq-scan
+        run: |
+          img=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pq-scan
+          docker build -t "$img:$VERSION" -t "$img:latest" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" .
+          docker run --rm "$img:$VERSION" --version
+          docker push "$img:$VERSION" && docker push "$img:latest"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: pq-scan/dist/*

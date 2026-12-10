@@ -1,0 +1,75 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=localhost
+   i:CN=Lab RSA Root
+   a:PKEY: RSA, 2048 (bit); sigalg: sha256WithRSAEncryption
+   v:NotBefore: Dec  9 14:01:50 2026 GMT; NotAfter: Mar  9 14:01:50 2027 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIDETCCAfmgAwIBAgIUQjzcbPCUVq3q5CFkVWnBD7O+GO8wDQYJKoZIhvcNAQEL
+BQAwFzEVMBMGA1UEAwwMTGFiIFJTQSBSb290MB4XDTI2MTIwOTE0MDE1MFoXDTI3
+MDMwOTE0MDE1MFowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAlME0VWU/pOyddm09jEkGxBTXzc5/Rrkgp+t545Ri
+nODNGbo2Re8twEyDiQsS4sLss9WX3hIHV9TWhSqtuqn64aYNHZqW578sIlAL3jEj
+hKXCkjCZNRma+/cDDy+HBXWbGwPoHMV8Ng++A8ziq1PvM0kEWeSnA4SB+vQrQ5+X
+Z1T3DFixFwyocmao7dpxSxizMhhWEhEPkwW6odcn0AeIQjyT0TMlgoqLVJHR1JoL
+adEUU9DaVXN7TG+FRE8+gKpg4FhhMqLDWb2GUGpr2UQesA1J3uCZwZzVuzawg8up
+uZNJpI11s9fYGc0sm3WMHKyFuExvpOqNfyOGrfS6FscOcwIDAQABo1gwVjAUBgNV
+HREEDTALgglsb2NhbGhvc3QwHQYDVR0OBBYEFPrnLYPt9T36hkA3kJrpnhjd6Cac
+MB8GA1UdIwQYMBaAFCkSSlML0+ogwFv9SpxwhI4iyAkRMA0GCSqGSIb3DQEBCwUA
+A4IBAQCFWgV3PRBJaoY16JHVAxHSMptbaZoRl3mw+/W6fJNmtoH0VcHEd98iJPVz
+kRyWlKAHUBMPWtDqXjMGz2mrkjnVDiLD4YZwCUMK6rAQuiG8yOZD/cFKHjNW+Lhu
+E+kAIxp+TtSaVcG9oG9CENAS3y3R78p4qFGjlaqVrhllsCEoMc9sBmTBUSVzsNmQ
+5Vl1gOZXoGLVOZPnPd4mDtT7AjW8DQ3Re4ZD5TeNmH4n8ZNeyuLAqdLEZQVKOO7r
+CHcdg04x4GjtzNYGWopPAlZNgnB4A0WnJkJEPcCklJnmSTfFpJYlzojskIMQGrl7
+ONzu89EAR7eSzBW70TC2Epn5zFRi
+-----END CERTIFICATE-----
+subject=CN=localhost
+issuer=CN=Lab RSA Root
+---
+No client certificate CA names sent
+---
+SSL handshake has read 1129 bytes and written 523 bytes
+Verification: OK
+---
+New, TLSv1.2, Cipher is NULL-SHA256
+Protocol: TLSv1.2
+Server public key is 2048 bit
+Secure Renegotiation IS supported
+No ALPN negotiated
+SSL-Session:
+    Protocol  : TLSv1.2
+    Cipher    : NULL-SHA256
+    Session-ID: 4DC0AF8FDB853A165C01FDD63B2B78FDF68BB97CD4217F9D3FC67CBC0D705950
+    Session-ID-ctx: 
+    Master-Key: 36CC5533C16DD4120CE08F1A3C9B685CC3DB45584EB9349AFECD2F979087EA44EFA9C1820EE612B306D70884484A1F09
+    PSK identity: None
+    PSK identity hint: None
+    SRP username: None
+    TLS session ticket lifetime hint: 7200 (seconds)
+    TLS session ticket:
+    0000 - 9c 1b 10 ca 4a 14 7d 75-7c 3e 8c 0a 01 9e 2f c1   ....J.}u|>..../.
+    0010 - c5 37 21 9c fb 4f 9e 03-70 54 9f a4 2d d5 6a 59   .7!..O..pT..-.jY
+    0020 - 64 fa d0 81 b5 6e 04 7e-4b c4 cb ba ca ca d6 95   d....n.~K.......
+    0030 - 73 72 46 53 93 6c 18 d9-90 58 74 78 0d 21 11 1a   srFS.l...Xtx.!..
+    0040 - 51 d6 0a ea 64 8e f7 17-ab 1f 2c 00 a1 de fc 98   Q...d.....,.....
+    0050 - 9b aa 41 90 bd 42 c9 13-8d ab 76 3c 03 39 8b af   ..A..B....v<.9..
+    0060 - 26 18 1f c0 91 32 f4 fb-23 58 1a 66 3a 0b 9f aa   &....2..#X.f:...
+    0070 - c5 17 76 d7 59 82 e8 a3-5d e4 75 26 6f 76 6a 77   ..v.Y...].u&ovjw
+    0080 - 98 06 e1 34 8f 55 58 89-86 4e 7c c7 34 1f 1a 0a   ...4.UX..N|.4...
+    0090 - 03 cc 3e 50 83 74 79 92-75 84 1c 70 a2 db 3d c4   ..>P.ty.u..p..=.
+    00a0 - 92 9a 9e a6 99 10 8d cb-fa dd 27 6c d5 4e 11 56   ..........'l.N.V
+
+    Start Time: 1796824920
+    Timeout   : 7200 (sec)
+    Verify return code: 0 (ok)
+    Extended master secret: yes
+---
+Connecting to ::1
+depth=1 CN=Lab RSA Root
+verify return:1
+depth=0 CN=localhost
+verify return:1
+DONE

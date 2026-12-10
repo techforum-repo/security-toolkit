@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+reports/
+*.local.*
+pq-scan/tests/fixtures/raw/
