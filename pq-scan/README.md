@@ -1,9 +1,9 @@
 # pq-scan
 
 Finds where your systems still rely on cryptography that a large quantum computer could
-break, and says what to change. It starts with live TLS endpoints, then grows to SSH, files
-and keystores, source code, dependencies and config, and cloud key management (see the
-roadmap). For TLS it looks at the two halves of a handshake separately:
+break, and says what to change. It checks live TLS endpoints, SSH, files and keystores,
+source code, dependencies and config, cloud key management and signing. For TLS it looks at
+the two halves of a handshake separately:
 
 - **Key exchange.** Is the session key agreed with a post-quantum hybrid such as
   X25519MLKEM768? If not, recorded traffic can be decrypted later ("harvest now, decrypt
@@ -38,6 +38,18 @@ That opens the web UI in your browser. `start.sh` checks for Python 3.8+, says w
 websites (a local OpenSSL 3.5+, or Docker) and how to install one if neither is there, and over
 SSH prints the port-forward command instead of opening a browser. Everything else is the
 command line below.
+
+Other ways to get it ([releases](https://github.com/techforum-repo/security-toolkit/releases)):
+
+```bash
+# Docker image, nothing else to install
+docker run --rm ghcr.io/techforum-repo/pq-scan www.example.com
+docker run --rm -v "$PWD":/src:ro ghcr.io/techforum-repo/pq-scan code:/src
+
+# pip, adds a pq-scan command
+pip install "git+https://github.com/techforum-repo/security-toolkit@pq-scan-v0.7.0#subdirectory=pq-scan"
+pq-scan www.example.com
+```
 
 ### Linux, macOS and other Unix
 
@@ -237,7 +249,15 @@ yet (the first run), there is nothing to compare and the run goes on.
 ### GitHub Actions
 
 Copy [docs/github-workflow.yml](docs/github-workflow.yml) to `.github/workflows/pq-scan.yml` and
-add a `pq-scan.conf` at the repository root. On every push, pull request and a weekly schedule,
+add a `pq-scan.conf` at the repository root. The step that matters is:
+
+```yaml
+- uses: techforum-repo/security-toolkit/pq-scan@pq-scan-v0.7.0
+  with:
+    fail-on-new: high
+```
+
+ On every push, pull request and a weekly schedule,
 the action:
 
 - scans with the config
@@ -251,14 +271,19 @@ Inputs: `config`, `targets`, `fail-on`, `fail-on-new` (default `high`), `compare
 
 ### Container image and pip
 
+Published images are `ghcr.io/techforum-repo/pq-scan:<version>` and `:latest`, built by the
+release workflow from each `pq-scan-v*` tag. To build your own from a clone:
+
 ```bash
 docker build -t pq-scan .                                  # Alpine with OpenSSL 3.5, ssh, gpg, pkcs11-tool, git
 docker run --rm pq-scan www.example.com
-docker run --rm -v "$PWD":/src:ro pq-scan code:/src
 
 pip install .                                              # adds the pq-scan command
 pq-scan --version
 ```
+
+The image can scan websites, SSH servers, code and files you mount. To scan this machine's own
+SSH keys, trust stores or GPG keyring, run pq-scan on the machine itself.
 
 The web UI isn't offered in the container: it listens on 127.0.0.1 only, on purpose.
 
