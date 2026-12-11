@@ -72,6 +72,8 @@ def load_config(path: str) -> list[str]:
                     val = os.path.join(base, os.path.expanduser(val))
                 opts += ["--" + key, val]
             else:
+                if line.lower().startswith("pkcs11:"):  # nor a native library to load (pkcs11-tool --module runs it)
+                    raise ValueError(f"{path}:{n}: pkcs11: targets can only be given on the command line")
                 if line.startswith(("code:", "files:", "signing:", "ssh-local:")):     # paths relative to the config
                     kind, _, rest = line.partition(":")
                     if rest and not os.path.isabs(os.path.expanduser(rest)):

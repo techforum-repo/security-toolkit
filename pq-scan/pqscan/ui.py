@@ -282,7 +282,7 @@ def parse_options(o: dict) -> dict:
 def make_handler(runs: Runs, token: str, port: int):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     with open(INDEX, encoding="utf-8") as f:
-        page = f.read().replace("__PQSCAN_TOKEN__", token).replace("__PQSCAN_VERSION__", __version__)
+        page = f.read().replace("__PQSCAN_VERSION__", __version__)      # no token: anyone local can GET /
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "pq-scan-ui"
@@ -415,7 +415,8 @@ def main(argv: list[str]) -> int:
     except OSError as e:
         print(f"pq-scan ui: can't listen on 127.0.0.1:{args.port} ({e}). Try --port.", file=sys.stderr)
         return 1
-    url = f"http://127.0.0.1:{args.port}/"
+    # the token travels in the fragment, which the browser keeps to itself; the page stores it per origin
+    url = f"http://127.0.0.1:{args.port}/#token={token}"
     print(f"pq-scan ui {__version__}: {url}  (Ctrl+C to stop; runs in {args.runs_dir})", flush=True)
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

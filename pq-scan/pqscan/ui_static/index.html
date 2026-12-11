@@ -108,7 +108,16 @@ pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 8
 </div>
 <script>
 "use strict";
-const TOKEN = "__PQSCAN_TOKEN__";
+// The session token comes in the link the server prints (#token=...): a fragment never reaches the server,
+// so the page itself holds no secret. Kept in sessionStorage, which is per origin (port included), for reloads.
+const TOKEN = (() => {
+  const m = location.hash.match(/^#token=([A-Za-z0-9_-]+)$/);
+  if (m) {
+    sessionStorage.setItem("pqscan-token", m[1]);
+    history.replaceState(null, "", location.pathname);
+  }
+  return sessionStorage.getItem("pqscan-token") || "";
+})();
 const SEV = ["high", "medium", "low", "info", "pass"];
 const SEV_LABEL = { high: "Fix now", medium: "Fix soon", low: "Plan", info: "Info", pass: "Good" };
 const PROBE_LABEL = {
@@ -556,6 +565,7 @@ function route() {
 async function refreshRuns() { state.runs = (await api("/api/runs")).runs; renderNav(); }
 
 (async function init() {
+  if (!TOKEN) throw new Error("open the link that `pq_scan.py ui` printed in the terminal (it carries this session's token)");
   const [cats, status] = await Promise.all([api("/api/categories"), api("/api/status")]);
   state.cats = cats.categories; state.rules = cats.rules; state.status = status;
   renderStatus();

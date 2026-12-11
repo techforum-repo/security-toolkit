@@ -51,10 +51,12 @@ class Server(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
-    def test_page_has_token(self):
+    def test_page_has_no_token(self):
+        # anyone on this machine can GET /, so the page must not carry the token (it comes in the link's #fragment)
         code, body = self.req("/")
         self.assertEqual(code, 200)
-        self.assertIn(b'const TOKEN = "tok"', body)
+        self.assertNotIn(b"tok\"", body)
+        self.assertIn(b"sessionStorage", body)
 
     def test_api(self):
         code, body = self.req("/api/categories")

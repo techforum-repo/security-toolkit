@@ -70,7 +70,10 @@ def check_baseline(old) -> None:
 def compare(doc: dict, old: dict) -> dict:
     """What changed since an earlier result: findings that are new, findings that are gone.
 
-    Findings are counted per target and rule, so a second occurrence of a rule counts as new.
+    A finding that lists its occurrences (`where`: a file, key or resource each) is compared one
+    occurrence at a time, so a second private key under the same rule is new. Other findings are
+    counted per target and rule, so a second occurrence of a rule counts as new. A baseline from a
+    version that didn't record occurrences is compared per finding for that rule, as before.
     Findings on a target the baseline didn't have are new too (and the target is listed)."""
     check_baseline(old)
 
@@ -82,15 +85,41 @@ def compare(doc: dict, old: dict) -> dict:
                     out.setdefault((r["target"], f["id"]), []).append(f)
         return out
 
+    def occurrences(fs, by_where):
+        if not by_where:
+            return [(f, None) for f in fs]
+        return [(f, w) for f in fs for w in (f.get("where") or [None])]
+
+    def minus(a, b):
+        """Occurrences in `a` that `b` doesn't account for (a multiset difference on the key)."""
+        left: dict = {}
+        for _, w in b:
+            left[w] = left.get(w, 0) + 1
+        out = []
+        for f, w in a:
+            if left.get(w, 0):
+                left[w] -= 1
+            else:
+                out.append((f, w))
+        return out
+
     before, now = group(old), group(doc)
-    item = lambda k, f: {"target": k[0], "id": f["id"], "severity": f["severity"], "title": f.get("title", "")}
-    new, resolved = [], []
-    for k, fs in now.items():
-        new += [item(k, f) for f in fs[len(before.get(k, [])):]]
+
+    def item(k, f, w):
+        x = {"target": k[0], "id": f["id"], "severity": f["severity"], "title": f.get("title", "")}
+        return {**x, "where": w} if w else x
+
     current = {r["target"] for r in doc.get("results", [])}
-    for k, fs in before.items():
-        if k[0] in current:
-            resolved += [item(k, f) for f in fs[len(now.get(k, [])):]]
+    failed = {r["target"] for r in doc.get("results", []) if r.get("error")}
+    new, resolved = [], []
+    for k in sorted(set(now) | set(before)):
+        was, nowf = before.get(k, []), now.get(k, [])
+        # per occurrence only when both sides recorded them (an older baseline didn't)
+        by_where = all(f.get("where") for f in was + nowf) if was and nowf else True
+        o_now, o_was = occurrences(nowf, by_where), occurrences(was, by_where)
+        new += [item(k, f, w) for f, w in minus(o_now, o_was)]
+        if k[0] in current and k[0] not in failed:      # a target that couldn't be scanned fixed nothing
+            resolved += [item(k, f, w) for f, w in minus(o_was, o_now)]
     changes = {"since": old.get("scanned_at", "?"), "new": new, "resolved": resolved,
                "new_targets": sorted(current - {r["target"] for r in old.get("results", [])})}
     doc["changes"] = changes
@@ -107,7 +136,8 @@ def _changes_lines(doc: dict, md: bool) -> list[str]:
         return out + ["No change in findings.", ""]
     for label, rows in (("New", c["new"]), ("Resolved", c["resolved"])):
         for x in rows:
-            out.append(f"{'- ' if md else '  '}{label}: {x['severity']} {x['id']} {x['title']} ({x['target']})")
+            out.append(f"{'- ' if md else '  '}{label}: {x['severity']} {x['id']} {x['title']} ({x['target']})"
+                       + (f": {x['where']}" if x.get("where") else ""))
     if c["new_targets"]:
         out.append(f"{'- ' if md else '  '}Not in the earlier run: {', '.join(c['new_targets'])}")
     return out + [""]

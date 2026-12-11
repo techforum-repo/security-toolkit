@@ -123,6 +123,47 @@ def certs_in_blob(blob: bytes, limit: int = 20) -> list[bytes]:
 
 
 MAX_SIG_ENTRY = 1_000_000        # a JAR signature block is a few KB; anything this big is not one
+MAX_SIG_ENTRIES = 50             # signature files read from one archive (a real one has one to a few)
+MAX_CENTRAL_DIR = 64_000_000     # zipfile reads the whole central directory into memory: about 1M entries
+MAX_APK_SIG_BLOCK = 16_000_000   # an APK signing block is a few KB to a few hundred
+
+
+def _zip_directory(f) -> tuple[int, int] | None:
+    """(offset, size) of a zip's central directory, from its end records; None if there are none.
+    Reads at most 64 KB plus a few bytes, whatever the size of the file."""
+    f.seek(0, 2)
+    size = f.tell()
+    f.seek(max(0, size - 65_557))                    # EOCD (22 bytes) + the longest comment
+    tail = f.read()
+    e = tail.rfind(b"PK\x05\x06")
+    if e < 0 or len(tail) - e < 22:
+        return None
+    cd_size, cd_off = struct.unpack("<II", tail[e + 12:e + 20])
+    if cd_size == 0xFFFFFFFF or cd_off == 0xFFFFFFFF:            # zip64: the real values are in its own end record
+        loc = tail[e - 20:e] if e >= 20 else b""
+        if loc[:4] != b"PK\x06\x07":
+            return None
+        f.seek(struct.unpack("<Q", loc[8:16])[0])
+        rec = f.read(56)
+        if rec[:4] != b"PK\x06\x06" or len(rec) < 56:
+            return None
+        cd_size, cd_off = struct.unpack("<QQ", rec[40:56])
+    return cd_off, cd_size
+
+
+def _apk_signing_block(f, cd_off: int) -> bytes | None:
+    """The APK Signing Block, which sits just before the central directory (v2/v3 signatures)."""
+    if cd_off < 32:
+        return None
+    f.seek(cd_off - 24)
+    foot = f.read(24)
+    if foot[8:] != b"APK Sig Block 42":
+        return None
+    blk_size = struct.unpack("<Q", foot[:8])[0]                  # counts everything after its first size field
+    if blk_size < 24 or blk_size > MAX_APK_SIG_BLOCK or blk_size + 8 > cd_off:
+        return None
+    f.seek(cd_off - blk_size - 8)
+    return f.read(blk_size + 8 - 24)
 
 
 def scan_zip(path, shown, res: SigningScan) -> None:
@@ -130,32 +171,37 @@ def scan_zip(path, shown, res: SigningScan) -> None:
     artifact = "apk" if ext in (".apk", ".aab") else "jar"
     found = False
     try:
+        with open(path, "rb") as f:
+            where = _zip_directory(f)
+            block = _apk_signing_block(f, where[0]) if where and artifact == "apk" else None
+    except OSError:
+        where, block = None, None
+    if where is None:
+        res.notes.append(f"{shown}: could not be read as a zip")
+        return
+    if where[1] > MAX_CENTRAL_DIR:
+        res.notes.append(f"{shown}: zip directory of {where[1]} bytes, too large to read; skipped")
+        return
+    try:
         with zipfile.ZipFile(path) as z:
-            for n in z.namelist():
-                if re.match(r"META-INF/[^/]+\.(RSA|DSA|EC)$", n, re.I):
-                    found = True
-                    info = z.getinfo(n)
-                    if info.file_size > MAX_SIG_ENTRY or info.compress_size > MAX_SIG_ENTRY:
-                        res.notes.append(f"{shown}: {n} is {info.file_size} bytes, too large for a signature; skipped")
-                        continue
-                    from_pkcs7(shown, z.read(n), artifact, "code", res, note=f"v1 signature ({n})")
+            sig = [n for n in z.namelist() if re.match(r"META-INF/[^/]+\.(RSA|DSA|EC)$", n, re.I)]
+            if len(sig) > MAX_SIG_ENTRIES:
+                res.notes.append(f"{shown}: {len(sig)} signature files, reading the first {MAX_SIG_ENTRIES}")
+            for n in sig[:MAX_SIG_ENTRIES]:
+                found = True
+                info = z.getinfo(n)
+                if info.file_size > MAX_SIG_ENTRY or info.compress_size > MAX_SIG_ENTRY:
+                    res.notes.append(f"{shown}: {n} is {info.file_size} bytes, too large for a signature; skipped")
+                    continue
+                from_pkcs7(shown, z.read(n), artifact, "code", res, note=f"v1 signature ({n})")
     except (zipfile.BadZipFile, OSError, KeyError):
         if artifact != "apk":
             res.notes.append(f"{shown}: could not be read as a zip")
             return
-    if artifact == "apk":
-        with open(path, "rb") as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(max(0, size - 70_000_000))
-            data = f.read()
-        k = data.rfind(b"APK Sig Block 42")
-        if k > 0:
-            blk_size = struct.unpack("<Q", data[k - 8:k])[0]
-            block = data[max(0, k + 16 - blk_size - 8):k]
-            for d in leaf_certs(certs_in_blob(block)):
-                found = True
-                res.signers.append(signer_from_cert(shown, d, "apk", "code", "v2/v3 signature"))
+    if block:
+        for d in leaf_certs(certs_in_blob(block)):
+            found = True
+            res.signers.append(signer_from_cert(shown, d, "apk", "code", "v2/v3 signature"))
     res.unsigned += not found
 
 

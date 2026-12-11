@@ -10,7 +10,7 @@ Severity: high = fix now, medium = fix soon, low = plan, info = context, pass = 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 SEVERITIES = ("high", "medium", "low", "info", "pass")
 
@@ -33,6 +33,7 @@ class Finding:
     rule: Rule
     detail: str = ""             # what was seen, e.g. "negotiated X25519; PQ groups accepted: none"
     level: str = ""              # set only when this finding is less severe than its rule (e.g. hits only in tests)
+    where: list[str] = field(default_factory=list)   # one stable key per occurrence, for --baseline (no line numbers)
 
     @property
     def severity(self) -> str:
@@ -41,7 +42,7 @@ class Finding:
     def to_dict(self) -> dict:
         r = self.rule
         return {"id": r.id, "severity": self.severity, "area": r.area, "title": r.title,
-                "detail": self.detail, "why": r.why, "fix": r.fix}
+                "detail": self.detail, "why": r.why, "fix": r.fix, **({"where": self.where} if self.where else {})}
 
 
 R = Rule

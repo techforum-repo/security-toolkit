@@ -73,9 +73,13 @@ runs:
           python3 "$PQ" --from-json "$out/result.json" --format "${f%%:*}" --output "$out/${f#*:}"
         done
         cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
-        # only a passing scan becomes the baseline: a failing finding must keep failing until it's fixed
-        if [ "$rc" = 0 ]; then
+        # only a passing scan of every target becomes the baseline: a failing finding must keep failing until
+        # it's fixed, and a target that couldn't be scanned must not look as if its findings were fixed
+        failed=$(python3 -c 'import json,sys; print(", ".join(r["target"] for r in json.load(open(sys.argv[1]))["results"] if r.get("error")))' "$out/result.json")
+        if [ "$rc" = 0 ] && [ -z "$failed" ]; then
           mkdir -p .pq-scan-baseline && cp "$out/result.json" .pq-scan-baseline/last.json
+        elif [ "$rc" = 0 ]; then
+          echo "::warning::pq-scan could not scan: $failed. The baseline was not updated"
         else
           echo "::notice::pq-scan exit $rc: the baseline was not updated"
         fi

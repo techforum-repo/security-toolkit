@@ -10,11 +10,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 class Catalogue(unittest.TestCase):
     def setUp(self):
         files = [f for f in glob.glob(os.path.join(ROOT, "pqscan", "*.py")) if not f.endswith("rules.py")]
         files.append(os.path.join(ROOT, "pq_scan.py"))
-        self.src = "".join(open(f, encoding="utf-8").read() for f in files)
+        self.src = "".join(_read(f) for f in files)
 
     def test_every_rule_is_raised_somewhere(self):
         unused = [r.id for r in rules.RULES if f'"{r.id}"' not in self.src]

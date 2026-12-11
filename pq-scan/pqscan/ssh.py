@@ -345,9 +345,12 @@ def scan_local(t, timeout: float = 15.0) -> SshLocalScan:
             cmd = [exe, "-G"]
             if not default:
                 cfg = os.path.join(d, "config")
-                if os.path.isfile(cfg) and _runs_commands(_read(cfg) or ""):
-                    # `Match exec` runs a command while ssh parses the file, even with -G: never for a scanned folder
-                    raise OSError("config runs commands")
+                if os.path.isfile(cfg):
+                    # `Match exec` runs a command while ssh parses the file, even with -G: never for a scanned folder.
+                    # A file we couldn't read (too large, unreadable) is one we couldn't check, so ssh doesn't get it.
+                    text = _read(cfg)
+                    if text is None or _runs_commands(text):
+                        raise OSError("config runs commands, or could not be checked")
                 cmd += ["-F", cfg if os.path.isfile(cfg) else os.devnull]
             out = subprocess.run(cmd + ["pq-scan.invalid"], capture_output=True, text=True, timeout=timeout,
                                  stdin=subprocess.DEVNULL).stdout

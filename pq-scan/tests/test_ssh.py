@@ -110,6 +110,11 @@ class LocalKeys(unittest.TestCase):
         scan = ssh.scan_local(targets.parse("ssh-local:" + self.d))
         self.assertFalse(os.path.exists(marker), "ssh -G ran Match exec from a scanned config")
         self.assertIn("kexalgorithms", [s.key for s in scan.settings])                    # still read as text
+        # too large to check is not checked: it must not reach ssh either
+        with open(os.path.join(self.d, "config"), "w") as f:
+            f.write("#" * (ssh.MAX_FILE + 10) + f'\nMatch exec "touch {marker}"\n')
+        ssh.scan_local(targets.parse("ssh-local:" + self.d))
+        self.assertFalse(os.path.exists(marker), "ssh -G ran Match exec from an oversized scanned config")
         self.assertTrue(ssh._runs_commands("Include ~/.ssh/other\n"))
         self.assertFalse(ssh._runs_commands("Host *\n  KexAlgorithms x\n"))
 

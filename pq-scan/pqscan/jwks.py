@@ -28,11 +28,18 @@ def allowed_url(url: str) -> bool:
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
-    """Follow a redirect only to a URL we would fetch directly (no https -> http downgrade)."""
+    """Follow a redirect only to https://, or to the lab's plain http on this machine from a request that was
+    already there: a remote server must not point us at a local service (or downgrade us to http)."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not allowed_url(newurl):
-            raise urllib.error.URLError(f"refused redirect to {newurl} (only https:// is followed)")
+        u = urlsplit(newurl)
+        was_local, to_local = urlsplit(req.full_url).hostname in LOCAL_HOSTS, u.hostname in LOCAL_HOSTS
+        why = ("a remote server pointed at this machine" if to_local and not was_local else
+               "only https:// is followed" if u.scheme != "https" and not (u.scheme == "http" and to_local) else "")
+        if why:
+            if fp:
+                fp.close()                                        # else the refused response leaks its socket
+            raise urllib.error.URLError(f"refused redirect to {newurl} ({why})")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

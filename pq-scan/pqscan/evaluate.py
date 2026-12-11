@@ -270,10 +270,10 @@ def _finish(scan, v: Verdict, out: list[Finding]) -> Evaluation:
 
 
 def _adder(out: list[Finding], profile: str = "default"):
-    def add(rule_id: str, detail: str = "") -> None:
+    def add(rule_id: str, detail: str = "", where=None) -> None:
         r = BY_ID[rule_id]
         if r.profile in ("default", profile):
-            out.append(Finding(r, detail))
+            out.append(Finding(r, detail, where=list(where or [])))
     return add
 
 
@@ -508,6 +508,11 @@ def _list(items, fmt, limit=8) -> str:
     return "; ".join(shown) + (f"; and {more} more" if more > 0 else "")
 
 
+def _keys(items, fmt) -> list[str]:
+    """One key per occurrence, for comparing with a baseline: stable across runs, so no line numbers."""
+    return [fmt(i) for i in items]
+
+
 def _labels(items) -> str:
     counts: dict[str, int] = {}
     for i in items:
@@ -539,18 +544,22 @@ def evaluate_inventory(scan, profile: str = "default") -> Evaluation:
     if files:
         add("INV-001", f"{len(files)} item(s): {_labels(files)}"
             + (f", plus {len(hidden)} encrypted key(s) whose type needs the passphrase" if hidden else "") + ". "
-            + _list(files, lambda i: f"{i.path} ({i.what}, {i.label}{', ' + x509.common_name(i.subject) if i.subject else ''})", 5))
+            + _list(files, lambda i: f"{i.path} ({i.what}, {i.label}{', ' + x509.common_name(i.subject) if i.subject else ''})", 5),
+            _keys(files, lambda i: f"{i.path}: {i.what} {i.label} {i.subject or ''}".rstrip()))
     cas = [i for i in classical if i.is_ca and not i.expired and i.container not in ("k8s",)]
     if cas:
         add("INV-002", _list(cas, lambda i: f"{x509.common_name(i.subject)} ({i.label}, until {i.not_after}"
-                                              f"{', root' if i.self_signed else ''}) in {i.path}", 5))
+                                              f"{', root' if i.self_signed else ''}) in {i.path}", 5),
+            _keys(cas, lambda i: f"{i.path}: {i.subject} {i.label}"))
     ks_items = [i for i in classical if i.container in ("pkcs12", "jks", "jceks")]
     if ks_items:
         add("INV-003", f"{len(ks_items)} entr{'y' if len(ks_items) == 1 else 'ies'}: {_labels(ks_items)}. "
-            + _list(ks_items, lambda i: f"{i.path} ({i.what}, {i.label}{', ' + i.note if i.note else ''})", 6))
+            + _list(ks_items, lambda i: f"{i.path} ({i.what}, {i.label}{', ' + i.note if i.note else ''})", 6),
+            _keys(ks_items, lambda i: f"{i.path}: {i.what} {i.label} {i.subject or ''}".rstrip()))
     legacy = [k for k in scan.keystores if k.legacy and (k.private_keys or k.format != "jks") and not k.error]
     if legacy:
-        add("INV-004", _list(legacy, lambda k: f"{k.path} ({k.format.upper()}{': ' + k.protection if k.protection else ''})", 5))
+        add("INV-004", _list(legacy, lambda k: f"{k.path} ({k.format.upper()}{': ' + k.protection if k.protection else ''})", 5),
+            _keys(legacy, lambda k: k.path))
     def store_line(s):
         if not s.count:
             return f"{s.path}: no certificates you added"
@@ -566,17 +575,19 @@ def evaluate_inventory(scan, profile: str = "default") -> Evaluation:
         add("INV-005", "; ".join(lines[:10]) + (f"; and {len(lines) - 10} more" if len(lines) > 10 else ""))
     stale = [s for s in scan.stores if s.expired]
     if stale:
-        add("INV-013", _list(stale, lambda s: f"{s.path} ({s.expired} expired root{'s' if s.expired > 1 else ''}, {s.count} in all)", 5))
+        add("INV-013", _list(stale, lambda s: f"{s.path} ({s.expired} expired root{'s' if s.expired > 1 else ''}, {s.count} in all)", 5),
+            _keys(stale, lambda s: s.path))
     exposed = [i for i in items if i.what == "private key" and i.container not in ("k8s", "pkcs12", "jks", "jceks")
                and (i.encrypted is False or i.open_perms)]
     if exposed:
         def why(i):
             r = [w for w, on in (("no passphrase", i.encrypted is False), ("readable by every user", i.open_perms)) if on]
             return f"{i.path} ({i.label}: {', '.join(r)})"
-        add("INV-006", _list(exposed, why, 8))
+        add("INV-006", _list(exposed, why, 8), _keys(exposed, lambda i: f"{i.path}: {i.label}"))
     k8s = [i for i in classical if i.container in ("k8s", "cert-manager")]
     if k8s:
-        add("INV-007", f"{len(k8s)} item(s): {_labels(k8s)}. " + _list(k8s, lambda i: f"{i.path} ({i.what}{', ' + i.note if i.note else ''})", 6))
+        add("INV-007", f"{len(k8s)} item(s): {_labels(k8s)}. " + _list(k8s, lambda i: f"{i.path} ({i.what}{', ' + i.note if i.note else ''})", 6),
+            _keys(k8s, lambda i: f"{i.path}: {i.what} {i.label} {i.subject or ''}".rstrip()))
     old_libs = [lib for lib in scan.libraries if (_version_tuple(lib) or (9,)) < (3, 5, 0)]
     new_libs = [lib for lib in scan.libraries if lib not in old_libs]
     if old_libs:
@@ -604,10 +615,11 @@ def evaluate_inventory(scan, profile: str = "default") -> Evaluation:
                                                "; ".join(f"{lib} supports ML-KEM" for lib in new_libs)])))
     defaults = [k for k in scan.keystores if k.default_password and k.private_keys]
     if defaults:
-        add("INV-011", _list(defaults, lambda k: f"{k.path} opens with {k.default_password!r}", 5))
+        add("INV-011", _list(defaults, lambda k: f"{k.path} opens with {k.default_password!r}", 5), _keys(defaults, lambda k: k.path))
     expired = [i for i in items if i.expired and i.container not in ("gpg",)]
     if expired:
-        add("INV-012", _list(expired, lambda i: f"{i.path} ({x509.common_name(i.subject)}, expired {i.not_after})", 5))
+        add("INV-012", _list(expired, lambda i: f"{i.path} ({x509.common_name(i.subject)}, expired {i.not_after})", 5),
+            _keys(expired, lambda i: f"{i.path}: {i.subject} {i.not_after}"))
     unread = [k for k in scan.keystores if k.error]
     if unread:
         add("ER-005", _list(unread, lambda k: f"{k.path}: {k.error}", 5))
@@ -662,15 +674,15 @@ def evaluate_code(scan, profile: str = "default") -> Evaluation:
                 if BY_ID[rule].profile in ("default", profile):
                     out.append(Finding(BY_ID[rule], "only in test files: " + head + _list(hits, _where, 6), level="info"))
             else:
-                add(rule, head + _list(hits, _where, 6))
+                add(rule, head + _list(hits, _where, 6), _keys(hits, lambda h: f"{h.path}: {h.what}"))
     no_pq = [d for d in scan.deps if d.status == "no-pq"]
     pq_api = [d for d in scan.deps if d.status == "pq-api"]
     pq_ok = [d for d in scan.deps if d.status in ("pq-default", "pq-lib")]
     dep = lambda d: f"{d.path}:{d.line} {d.name} {d.version}".rstrip() + (f" ({d.note})" if d.note else "")
     if no_pq:
-        add("DEP-001", _list(no_pq, dep, 6))
+        add("DEP-001", _list(no_pq, dep, 6), _keys(no_pq, lambda d: f"{d.path}: {d.name}"))
     if pq_api:
-        add("DEP-002", _list(pq_api, dep, 6))
+        add("DEP-002", _list(pq_api, dep, 6), _keys(pq_api, lambda d: f"{d.path}: {d.name}"))
     pq_code = by_rule.get("CODE-005", [])
     if pq_code or pq_ok:
         add("CODE-005", "; ".join(filter(None, [_list(pq_code, _where, 4) if pq_code else "", _list(pq_ok, dep, 4) if pq_ok else ""])))
@@ -719,18 +731,20 @@ def evaluate_cloud(scan, profile: str = "default") -> Evaluation:
     secrets = [i for i in items if i.kind == "secret"]
     if ckeys:
         add("CLD-001", f"{len(ckeys)} key(s): {_labels(ckeys)}. "
-            + _list(ckeys, lambda i: f"{name(i)} ({i.label}{', ' + i.usage if i.usage else ''}{', ' + i.note if i.note else ''})", 6))
+            + _list(ckeys, lambda i: f"{name(i)} ({i.label}{', ' + i.usage if i.usage else ''}{', ' + i.note if i.note else ''})", 6),
+            _keys(ckeys, lambda i: f"{name(i)}: {i.label}"))
     if certs:
         add("CLD-002", f"{len(certs)} certificate(s): {_labels(certs)}. "
             + _list(certs, lambda i: f"{name(i)} ({i.label}{', until ' + i.not_after if i.not_after else ''}"
-                    f"{', in use' if i.in_use else ', not in use' if i.in_use is False else ''})", 6))
+                    f"{', in use' if i.in_use else ', not in use' if i.in_use is False else ''})", 6),
+            _keys(certs, lambda i: f"{name(i)}: {i.label}"))
     bad = [p for p in policies if p.legacy_tls or p.pq_policy is False]
     if bad:
         add("CLD-003", _list(bad, lambda p: f"{name(p)}: {p.label}" + (" (allows TLS 1.0/1.1)" if p.legacy_tls else "")
-                             + (" (no ML-KEM)" if p.pq_policy is False else ""), 8))
+                             + (" (no ML-KEM)" if p.pq_policy is False else ""), 8), _keys(bad, name))
     if secrets:
         add("CLD-004", f"{len(secrets)} secret(s) that look like key material (values not read): "
-            + _list(secrets, lambda s: f"{name(s)} ({s.label})", 8))
+            + _list(secrets, lambda s: f"{name(s)} ({s.label})", 8), _keys(secrets, name))
     good = pqkeys + [p for p in policies if p.pq_policy]
     if good:
         add("CLD-005", _list(good, lambda i: f"{name(i)} ({i.label})", 6))
@@ -779,11 +793,11 @@ def evaluate_signing(scan, profile: str = "default") -> Evaluation:
     docs = [s for s in cls if s.purpose in ("document", "email", "timestamp")]
     saml = [s for s in cls if s.purpose == "saml"]
     if code:
-        add("SIG-001", f"{len(code)} signer(s): {_labels(code)}. " + _list(code, desc, 6))
+        add("SIG-001", f"{len(code)} signer(s): {_labels(code)}. " + _list(code, desc, 6), _keys(code, lambda s: f"{s.path}: {s.label} {s.subject or ''} {s.note or ''}".rstrip()))
     if docs:
-        add("SIG-002", f"{len(docs)} signer(s): {_labels(docs)}. " + _list(docs, desc, 6))
+        add("SIG-002", f"{len(docs)} signer(s): {_labels(docs)}. " + _list(docs, desc, 6), _keys(docs, lambda s: f"{s.path}: {s.label} {s.subject or ''} {s.note or ''}".rstrip()))
     if saml:
-        add("SIG-003", f"{len(saml)} certificate(s): {_labels(saml)}. " + _list(saml, desc, 6))
+        add("SIG-003", f"{len(saml)} certificate(s): {_labels(saml)}. " + _list(saml, desc, 6), _keys(saml, lambda s: f"{s.path}: {s.label} {s.subject or ''} {s.note or ''}".rstrip()))
     if pq:
         add("SIG-004", _list(pq, desc, 6))
     noted = [n for n in scan.notes if "could not" in n or "no package repository" in n]

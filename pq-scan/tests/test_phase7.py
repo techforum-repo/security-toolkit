@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+from pathlib import Path
 import os
 import shutil
 import subprocess
@@ -141,7 +142,7 @@ class Config(unittest.TestCase):
 
     def write(self, text):
         p = os.path.join(self.tmp, "pq-scan.conf")
-        open(p, "w").write(text)
+        Path(p).write_text(text)
         return p
 
     def test_parse(self):
@@ -163,6 +164,43 @@ class Config(unittest.TestCase):
         self.assertEqual(pq_scan.read_targets(A), pq_scan.ALL_LOCAL + ["x.example"])
 
 
+class Compare(unittest.TestCase):
+    """report.compare: occurrences, older baselines, targets that couldn't be scanned."""
+
+    @staticmethod
+    def doc(*results):
+        return {"scanned_at": "t", "results": [{"target": t, "error": err, "findings": fs} for t, fs, err in results]}
+
+    @staticmethod
+    def f(rid, *where, sev="high"):
+        return {"id": rid, "severity": sev, "title": rid, **({"where": list(where)} if where else {})}
+
+    def test_occurrences(self):
+        old = self.doc(("code:a", [self.f("CODE-004", "k1: private key")], None))
+        now = self.doc(("code:a", [self.f("CODE-004", "k1: private key", "k2: private key")], None))
+        c = report.compare(now, old)
+        self.assertEqual([x["where"] for x in c["new"]], ["k2: private key"])
+        self.assertEqual(c["resolved"], [])
+        c = report.compare(old, now)
+        self.assertEqual([x["where"] for x in c["resolved"]], ["k2: private key"])
+        swapped = self.doc(("code:a", [self.f("CODE-004", "k2: private key")], None))
+        c = report.compare(swapped, old)
+        self.assertEqual(([x["where"] for x in c["new"]], [x["where"] for x in c["resolved"]]),
+                         (["k2: private key"], ["k1: private key"]))
+
+    def test_baseline_without_occurrences(self):
+        # a 0.7.2 baseline: same rule, no `where`: compared per finding, so upgrading doesn't fail CI
+        old = self.doc(("code:a", [self.f("CODE-004")], None))
+        now = self.doc(("code:a", [self.f("CODE-004", "k1", "k2")], None))
+        self.assertEqual(report.compare(now, old)["new"], [])
+
+    def test_failed_target_resolves_nothing(self):
+        old = self.doc(("code:a", [self.f("CODE-004", "k1")], None), ("b.example", [self.f("KX-001")], None))
+        now = self.doc(("code:a", [self.f("CODE-004", "k1")], None), ("b.example", [self.f("ER-002", sev="info")], "connect"))
+        c = report.compare(now, old)
+        self.assertEqual((c["new"], c["resolved"]), ([], []))
+
+
 @unittest.skipUnless(HAVE_OPENSSL, "openssl needed")
 class EndToEnd(unittest.TestCase):
     """config + baseline + formats through main(), on a code: target (offline, fast)."""
@@ -171,10 +209,10 @@ class EndToEnd(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(self.repo)
-        open(os.path.join(self.repo, "App.java"), "w").write('KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");\n'
+        Path(os.path.join(self.repo, "App.java")).write_text('KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");\n'
                                                              "g.initialize(1024);\n")
         self.conf = os.path.join(self.tmp, "pq-scan.conf")
-        open(self.conf, "w").write("fail-on = medium\ncode:repo\n")
+        Path(self.conf).write_text("fail-on = medium\ncode:repo\n")
         self.cwd = os.getcwd()
         os.chdir(self.tmp)
 
@@ -186,7 +224,7 @@ class EndToEnd(unittest.TestCase):
         rc, out, _ = run(["-q", "-c", "pq-scan.conf", "--format", "json", "--include-raw", "-o", "r1.json"])
         self.assertEqual(rc, 1)                                              # fail-on medium from the config
         self.assertEqual(run(["-q", "-c", "pq-scan.conf", "--fail-on", "never"])[0], 0)   # command line wins
-        doc = json.load(open("r1.json"))
+        doc = json.loads(Path("r1.json").read_text())
         self.assertEqual(doc["config"], "pq-scan.conf")
         self.assertEqual(doc["results"][0]["target"], "code:" + os.path.join(os.path.realpath(self.tmp), "repo"))
         # nothing new: --fail-on-new passes; then a new high finding fails it
@@ -199,26 +237,44 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(rc, 0)
         # formats from the saved result
         run(["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--format", "sarif", "-o", "r.sarif"])
-        uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in json.load(open("r.sarif"))["runs"][0]["results"]}
+        uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in json.loads(Path("r.sarif").read_text())["runs"][0]["results"]}
         self.assertIn("repo/App.java", uris)
         self.assertIn("repo/server.key", uris)
         run(["--from-json", "r1.json", "--format", "cbom", "-o", "c.json"])
-        self.assertIn("RSA-1024", [c["name"] for c in json.load(open("c.json"))["components"]])
+        self.assertIn("RSA-1024", [c["name"] for c in json.loads(Path("c.json").read_text())["components"]])
         run(["-q", "-c", "pq-scan.conf", "--format", "json", "-o", "plain.json"])
         rc, _, err = run(["--from-json", "plain.json", "--format", "cbom"])
         self.assertEqual(rc, 2)
         self.assertIn("--include-raw", err)
 
     def test_bad_baseline_is_an_error(self):
-        open("empty.json", "w").write("{}")
+        Path("empty.json").write_text("{}")
         rc, _, err = run(["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--baseline", "empty.json", "--fail-on-new", "high"])
         self.assertNotEqual(rc, 0)
         self.assertIn("not a pq-scan JSON result", str(rc) + err)
 
     def test_config_cannot_choose_openssl(self):
-        open("evil.conf", "w").write("openssl = ./payload\ncode:repo\n")
+        Path("evil.conf").write_text("openssl = ./payload\ncode:repo\n")
         with self.assertRaises(ValueError):
             pq_scan.load_config("evil.conf")
+
+    def test_config_cannot_load_a_pkcs11_module(self):
+        Path("evil.conf").write_text("code:repo\npkcs11:./evil.so\n")
+        with self.assertRaises(ValueError):
+            pq_scan.load_config("evil.conf")
+
+    def test_second_key_under_the_same_rule_is_new(self):
+        key = lambda name: subprocess.run(["openssl", "genrsa", "-out", os.path.join(self.repo, name), "2048"],
+                                          capture_output=True, check=True)
+        key("server.key")
+        new = ["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--baseline", "r1.json", "--fail-on-new", "high"]
+        self.assertEqual(run(["-q", "-c", "pq-scan.conf", "--fail-on", "never", "--format", "json", "-o", "r1.json"])[0], 0)
+        self.assertEqual(run(new)[0], 0)
+        key("other.key")                              # still one CODE-004 finding, now with two places
+        rc, out, _ = run(new)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("other.key", out)
+        self.assertNotIn("server.key: private key", out.split("Changes since")[-1])
 
     def test_fail_on_new_needs_baseline(self):
         self.assertEqual(run(["-q", "--fail-on-new", "high", "code:repo"])[0], 2)

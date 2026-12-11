@@ -1,6 +1,7 @@
 """Phase 6: cloud (through fake aws/az/gcloud CLIs on PATH) and signing artifacts built with openssl."""
 import base64
 import json
+from pathlib import Path
 import os
 import shutil
 import stat
@@ -240,7 +241,7 @@ class Signing(unittest.TestCase):
             zbuf = os.path.join(w, "z.zip")
             with zipfile.ZipFile(zbuf, "w") as z:
                 z.writestr("AndroidManifest.xml", "x")
-            data = open(zbuf, "rb").read()
+            data = Path(zbuf).read_bytes()
             eocd = data.rfind(b"PK\x05\x06")
             cd_off = struct.unpack("<I", data[eocd + 16:eocd + 20])[0]
             eocd_rec = data[eocd:eocd + 16] + struct.pack("<I", cd_off + len(blk)) + data[eocd + 20:]
@@ -265,25 +266,26 @@ class Signing(unittest.TestCase):
         # S/MIME mail
         mk, mc = cert_pem(w, "mailer", "rsa:2048", "emailProtection")
         mail = ossl("smime", "-sign", "-signer", mc, "-inkey", mk, inp=b"Content-Type: text/plain\n\nhi\n")
-        open(os.path.join(r, "message.eml"), "wb").write(mail)
-        open(os.path.join(r, "firmware.bin.p7s"), "wb").write(der_sig)
+        Path(os.path.join(r, "message.eml")).write_bytes(mail)
+        Path(os.path.join(r, "firmware.bin.p7s")).write_bytes(der_sig)
         # SAML metadata
         sk, sc = cert_pem(w, "idp", "rsa:2048")
         sb64 = base64.b64encode(ossl("x509", "-in", sc, "-outform", "DER")).decode()
-        open(os.path.join(r, "idp-metadata.xml"), "w").write(f'''<?xml version="1.0"?>
+        Path(os.path.join(r, "idp-metadata.xml")).write_text(f'''<?xml version="1.0"?>
 <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="https://idp.example.com">
  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
   <md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>
 {sb64}
   </ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
  </md:IDPSSODescriptor></md:EntityDescriptor>''')
-        open(os.path.join(r, "pom.xml"), "w").write("<project/>")
+        Path(os.path.join(r, "pom.xml")).write_text("<project/>")
         # Sigstore bundle, cosign keys
         gk, gc = cert_pem(w, "fulcio-leaf", "ec:P-256", "codeSigning")
         gb = base64.b64encode(ossl("x509", "-in", gc, "-outform", "DER")).decode()
-        json.dump({"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
-                   "verificationMaterial": {"certificate": {"rawBytes": gb}}}, open(os.path.join(r, "image.sigstore.json"), "w"))
-        open(os.path.join(r, "cosign.key"), "w").write("-----BEGIN ENCRYPTED SIGSTORE PRIVATE KEY-----\nAAAA\n"
+        Path(os.path.join(r, "image.sigstore.json")).write_text(json.dumps(
+            {"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+             "verificationMaterial": {"certificate": {"rawBytes": gb}}}))
+        Path(os.path.join(r, "cosign.key")).write_text("-----BEGIN ENCRYPTED SIGSTORE PRIVATE KEY-----\nAAAA\n"
                                                        "-----END ENCRYPTED SIGSTORE PRIVATE KEY-----\n")
         ossl("pkey", "-in", gk, "-pubout", "-out", os.path.join(r, "cosign.pub"))
         # signing certificates by EKU; a server certificate that must be ignored
